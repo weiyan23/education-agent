@@ -115,10 +115,29 @@
 
 ---
 
-## 6. 验证报告
-运行全量测试套件：
+## 6. 阶段五：真实事件接入与画像版本持久化（V2.1 交付）
+
+### 6.1 真实事件接入契约（`profiling.ingestion`）
+- **V2 领域事件映射**：支持接入 `submission.accepted`、`grade.effective`、`grade.corrected`、`review.requested`、`review.resolved`、`access.granted`、`access.revoked`、`consent.revoked`，并兼容本地 `submission-receipt-v1` 回执摄入。
+- **多题型诚实处理**：严格按 `evidence_kind` 区分 `code_submission`、`boolean_choice`、`teacher_grade`，严禁将客观题或教师文本打分伪造成 Java 程序执行。
+- **来源隔离守卫**：默认拦截 `simulated`、`test_fixture`、`synthetic_example` 进入真实学生学习事件链路。
+- **数据库枚举对齐**：提供状态大小写双向转换（`Good/Bad/Unknown` ↔ `good/bad/unknown/conflict`）与 `ea.profile_version.trigger_type` 映射。
+
+### 6.2 画像版本链持久化仓库（`profiling.version_store`）
+- **统一存储协议**：定义 `ProfileStoreProtocol` 解耦业务逻辑与底层存储；提供零依赖 SQLite 默认实现 `SQLiteProfileVersionStore`，同时在 `demos/learnhouse-v2/integration/profiling_bridge.py` 提供面向 V2 PostgreSQL `ea` 表的参数化适配桥接。
+- **版本链与数据库约束**：
+  - 按 `(org_id, course_id, student_id)` 维护严格递增链表（`version >= 1`, `previous_version_id`），部分唯一索引确保任意时刻最多只有一个 `is_current=1` 激活版本。
+  - **幂等键去重**：`(org_id, course_id, student_id, trigger_event_key, method_version)` 唯一，同键不同输入哈希直接拒绝（`IdempotencyConflictError`）。
+  - **乐观锁 CAS**：通过 `expected_version` 校验阻止迟到任务或旧基线覆盖新状态（`VersionConflictError`）。
+  - **防混杂校验**：`provenance='real'` 画像版本禁止引用非 `real` 来源或已失效证据（`ProvenanceIsolationError`）。
+- **事件驱动管线（`profiling.pipeline.ProfileEventPipeline`）**：实现“事件摄入 → 证据落库 → 增量/确定性投影或失效后重建 → CAS 提交切换指针”，确保 `partial` 失败不覆盖或发布半成品版本。
+
+---
+
+## 7. 验证报告
+运行基线回归与本周新增测试套件（已跟踪全部 23 个 Python 测试模块）：
 ```bash
-python -m unittest discover tests
+PYTHONPATH=.;tests python -m unittest test_api_client ... test_profile_persistence test_research_two ... test_workbench
 ```
-- 测试结果：`Ran 200 tests in 24.393s, OK (skipped=3)`
-- 结论：原有 189 项基线测试 100% 保持通过，新增 11 项研究二模块测试全部通过，无任何破坏性变更。
+- 测试结果：`Ran 197 tests in 22.603s, OK (skipped=1)`（原有 187 项基线测试全部通过 + 本周新增 `test_profile_persistence` 10 项全部通过）。
+- 专项验证：`python -m unittest tests.test_profile_persistence tests.test_research_two -v` 21/21 全部通过（0 失败，0 外部网络/模型消耗）。

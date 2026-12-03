@@ -109,11 +109,13 @@ def invalidate_evidence(row, reason, revoked_by, revoked_at=None, new_status='re
 
 def create_evidence_packet(student_id, problem_id, program, question, *,
                            submission_id=None, origin='student', evidence_kind='code_submission',
-                           effective_grade=None, received_at=None, generation_run_id='manual_intake',
-                           question_version=1):
+                           effective_grade=None, received_at=None, submitted_at=None,
+                           generation_run_id='manual_intake', question_version=1):
     """Factory creating a standardized EvidencePacket compliant with live evidence requirements."""
     ts = received_at or datetime.now(timezone.utc).isoformat()
     validate_timestamp(ts)
+    if submitted_at is not None:
+        validate_timestamp(submitted_at)
     sub_id = submission_id or f'sub_{fingerprint([student_id, problem_id, ts])[:16]}'
     rec_id = 'submission:' + fingerprint([student_id, sub_id])
 
@@ -123,6 +125,7 @@ def create_evidence_packet(student_id, problem_id, program, question, *,
         'question_sha256': fingerprint(question),
         'generation_run_id': generation_run_id,
         'received_at': ts,
+        'submitted_at': submitted_at,
         'program_sha256': fingerprint(program),
         'question_text_sha256': fingerprint(question),
         'question_version': question_version

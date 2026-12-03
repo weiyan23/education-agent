@@ -14,6 +14,7 @@ SCRIPTS = {
     'verify_student': 'verify_submission.py',
     'reconstruct': 'reconstruct_profile.py',
     'sequence': 'run_sequence.py',
+    'profile_store': 'manage_profile_store.py',
 }
 FIELDS = {
     'profile': 'records concepts student verification_run limit max_calls',
@@ -25,12 +26,13 @@ FIELDS = {
     'verify_student': 'records submission_run record_id cases approve_sha256',
     'reconstruct': 'base_profile catalog revoke_record_id reason operator_id max_calls',
     'sequence': 'sequence_file catalog',
+    'profile_store': 'course student catalog event_file action reason operator_id',
 }
 ARRAYS = {'scope', 'targets', 'goals', 'requirement', 'verification_run'}
 PATHS = {
     'records', 'concepts', 'catalog', 'profile', 'usage_history',
     'recommendation_run', 'base_profile', 'submission_run', 'generation_run',
-    'submission', 'cases', 'verification_run', 'sequence_file',
+    'submission', 'cases', 'verification_run', 'sequence_file', 'event_file',
 }
 
 
