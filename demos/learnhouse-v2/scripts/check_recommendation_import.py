@@ -108,22 +108,15 @@ def verify(db, client, private, actor, sample):
         if code:
             assert value['detail']['code'] == code, value
         return value
+    # 通过正式登记路由生成任务，并验证相同请求复用同一条记录。
     def register(profile_id):
-        # V2.1 deliberately has no dispatcher: the public endpoint must not
-        # enqueue forever. Only this isolated DB fixture creates import jobs.
-        call('POST', base+'/jobs', 503, 'RECOMMENDATION_EXECUTION_UNAVAILABLE',
-             params={'profile_version_id': str(profile_id)},
-             headers={'Idempotency-Key': str(uuid4())})
-        version = db.execute('SELECT version FROM ea.profile_version WHERE id=%s',
-                             (profile_id,)).fetchone()[0]
-        refs = {'student_id': 2, 'profile_version_id': str(profile_id),
-                'version': version, 'profile_sha256': fingerprint(sample.profile)}
-        task_id = str(uuid4())
-        db.execute("""INSERT INTO ea.task_run(id,org_id,course_id,requested_by,operation,
-            idempotency_key,input_hash,input_refs,max_attempts)
-            VALUES(%s,1,10,%s,'recommend',%s,%s,%s,1)""",
-            (task_id, actor, str(uuid4()), fingerprint(refs), json.dumps(refs)))
-        return {'task_id': task_id, **refs}
+        key = {'Idempotency-Key': str(uuid4())}
+        params = {'profile_version_id': str(profile_id)}
+        first = call('POST', base+'/jobs', params=params, headers=key)
+        assert first == call('POST', base+'/jobs', params=params, headers=key)
+        refs, = db.execute('SELECT input_refs FROM ea.task_run WHERE id=%s', (first['task_id'],)).fetchone()
+        assert refs['allowed_concept_ids'] == ['java.condition'] and refs['catalog_sha256']==fingerprint(sample.catalog)
+        return first
     def upload(task, status=200, code=None):
         return call('POST', base+'/jobs/'+task['task_id']+'/import', status, code)
     def profile_version(previous=None):
@@ -137,7 +130,7 @@ def verify(db, client, private, actor, sample):
             (2 if previous else 1,previous,str(uuid4()),row[0],
              json.dumps([{'record_id':'synthetic-e1','evidence_id':str(eid)}]),
              json.dumps({'recommendation_input':{'status':'unvalidated','source':'fixture','method_version':'qa',
-                   'profile_sha256':fingerprint(sample.profile)}}))).fetchone()[0]
+                   'catalog_sha256':fingerprint(sample.catalog), 'profile_sha256':fingerprint(sample.profile)}}))).fetchone()[0]
 
     pid = profile_version()
     t = register(pid)
@@ -214,11 +207,18 @@ def verify(db, client, private, actor, sample):
 if __name__ == '__main__':
     sample = RecommendationInputTests()
     sample.setUp()
+    sample.profile['course_id'] = '10'
     sample.profile['student_id'] = '2'
     for row in sample.profile['evidence'] + sample.profile['observations']:
         row['student_id'] = '2'
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
+        inputs = root/'inputs'
+        inputs.mkdir(mode=0o700)
+        for obj in (sample.profile,sample.catalog):
+            (inputs/(fingerprint(obj)+'.json')).write_text(json.dumps(obj))
+        os.environ['EA_RECOMMENDATION_INPUT_STORE'] = str(inputs)
+        os.environ['EA_RECOMMENDATION_TASK_BUDGET'] = '0'
         store = root / 'private'
         os.environ['EA_RECOMMENDATION_STORE'] = str(store)
         server = pgserver.get_server(root/'postgres', cleanup_mode='stop')

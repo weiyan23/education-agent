@@ -1732,19 +1732,19 @@
           "T06",
           "A05"
         ],
-        "x-permissions": "owner course action or operations.manage",
+        "x-permissions": "own student recommendation with current course membership, owner course action or operations.manage",
         "x-tables": [
           "ea.task_run"
         ],
         "x-transaction-preconditions": "管理员仅元数据，候选正文另走resource鉴权；跨org/course拒绝。",
-        "x-implementation-status": "design_only"
+        "x-implementation-status": "implemented"
       }
     },
     "/tasks/{task_id}/commands": {
       "post": {
         "operationId": "commandEducationTask",
-        "summary": "取消或幂等重试任务",
-        "description": "锁task，当前授权与execution_epoch/ETag一致。cancel仅queued/running，递增epoch并阻止结果应用；研究适配器不保证终止已发模型请求。凡使用integration/research_adapter.py的研究task，retry一律409 RESEARCH_RETRY_UNAVAILABLE，can_retry=false，不通过新job/key绕过旧预算或unknown。仅普通规则/产品任务可在failed、结果已知、预算/次数允许时重试同task，不直接改分。",
+        "summary": "取消任务或恢复封存结果",
+        "description": "要求 If-Match、expected_execution_epoch 与幂等键。cancel 限排队和运行中任务，阻止迟到结果应用。recover 限正式 B 租约结束后的封存产物。retry 返回 409。",
         "tags": [
           "education"
         ],
@@ -1902,14 +1902,14 @@
           "T06",
           "A05"
         ],
-        "x-permissions": "owner course action or operations.manage",
+        "x-permissions": "own student recommendation with current course membership, owner course action or operations.manage",
         "x-tables": [
           "ea.task_run",
           "ea.audit_event",
           "ea.outbox_event"
         ],
-        "x-transaction-preconditions": "锁task，当前授权与execution_epoch/ETag一致。cancel仅queued/running，递增epoch并阻止结果应用；研究适配器不保证终止已发模型请求。凡使用integration/research_adapter.py的研究task，retry一律409 RESEARCH_RETRY_UNAVAILABLE，can_retry=false，不通过新job/key绕过旧预算或unknown。仅普通规则/产品任务可在failed、结果已知、预算/次数允许时重试同task，不直接改分。",
-        "x-implementation-status": "design_only",
+        "x-transaction-preconditions": "要求 If-Match、expected_execution_epoch 与幂等键。cancel 限排队和运行中任务，阻止迟到结果应用。recover 限正式 B 租约结束后的封存产物。retry 返回 409。",
+        "x-implementation-status": "implemented",
         "requestBody": {
           "required": true,
           "content": {
@@ -8404,6 +8404,10 @@
           "recommendation_version_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [],
@@ -8525,9 +8529,10 @@
             "enum": [
               "preview",
               "execute",
+              "fixture",
               null
             ],
-            "description": "研究任务为preview/execute，非研究任务null；DTO从冻结input_refs投影。"
+            "description": "研究任务为preview/execute/fixture，非研究任务为null；DTO从冻结input_refs投影。"
           },
           "output_kind": {
             "type": "string",
@@ -8563,6 +8568,18 @@
               null
             ],
             "description": "取消阻止迟到结果应用；当前研究adapter不支持强制终止已发请求或保证无费用。"
+          },
+          "can_recover": {
+            "type": "boolean"
+          },
+          "recovery_state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "handoff_ready",
+              "outcome_unknown",
+              "store_unavailable"
+            ]
           }
         },
         "required": [
@@ -8642,7 +8659,8 @@
             "type": "string",
             "enum": [
               "cancel",
-              "retry"
+              "retry",
+              "recover"
             ]
           },
           "expected_execution_epoch": {
@@ -8660,7 +8678,7 @@
           "expected_execution_epoch",
           "reason"
         ],
-        "description": "研究适配器任务不支持retry；必须409 RESEARCH_RETRY_UNAVAILABLE。取消仅使产品不应用结果，不承诺研究进程/供应商请求已中止。"
+        "description": "cancel 阻止迟到结果应用。recover 仅交回同一正式 B 任务已封存的结果。retry 不重新执行研究模型。"
       },
       "DeterministicCheckRequest": {
         "type": "object",

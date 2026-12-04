@@ -60,6 +60,18 @@ def policy_rules(policy):
     return {'allowed_generation_modes':['rule_template'],'required_checks':['schema','source_ready','scope','answer_consistency','rubric_bounds','boolean_truth_table'],'require_human_review':True,'allow_rule_auto_publish':False,'maximum_task_budget':0,'maximum_task_attempts':1,'allow_review':False}
 
 
+# 在同一组织策略锁内核对课程规则、上级规则及指定版本。
+async def current_policy(db,actor,course_id,policy_id=None):
+    # Use the same organization policy lock as policy administration. Existing
+    # attempts and their grading paths never call this: their rules stay frozen.
+    await execute(db,'SELECT pg_advisory_xact_lock(hashtextextended(:key,0))',key='policy:'+str(actor.org_id))
+    p=must(await one(db,"SELECT * FROM ea.policy_version WHERE org_id=:org AND course_id=:course AND policy_type='course' ORDER BY version DESC,created_at DESC LIMIT 1",org=actor.org_id,course=course_id))
+    if policy_id is not None and str(p['id'])!=str(policy_id):fail('POLICY_VERSION_CONFLICT',409,'请刷新并使用当前课程策略；历史作答仍使用原冻结策略')
+    global_policy=must(await one(db,"SELECT id FROM ea.policy_version WHERE org_id=:org AND course_id IS NULL AND policy_type='global' ORDER BY version DESC,created_at DESC LIMIT 1",org=actor.org_id))
+    if p['parent_policy_id']!=global_policy['id']:fail('POLICY_PARENT_STALE',409,'全局策略已更新，请先追加与当前全局规则对齐的课程策略；历史作答不受影响')
+    return policy_rules(p)
+
+
 async def rows(db, sql, **values):
     result = await db.execute(text(sql),values)
     return [dict(r) for r in result.mappings().all()]

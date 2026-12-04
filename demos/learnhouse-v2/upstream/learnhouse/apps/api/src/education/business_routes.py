@@ -17,6 +17,7 @@ from src.education.security import require_actor, require_current_actor, require
 from src.education import recommendation_import as ri
 from src.education.recommendation_mapping import resolve_exercises
 from src.education import business as b
+from src.education.business import current_policy
 from src.db.courses.courses import Course
 from src.db.courses.chapters import Chapter, LockType
 from src.db.courses.activities import Activity, ActivityTypeEnum, ActivitySubTypeEnum, ActivityLockType
@@ -49,17 +50,6 @@ async def policy(db,actor,course_id,policy_id):
     p=b.must(await b.one(db,'SELECT * FROM ea.policy_version WHERE id=:id AND org_id=:org',id=policy_id,org=actor.org_id))
     if p['course_id']!=course_id:fail('SCOPE_DENIED',403,'课程策略不匹配')
     return p
-
-
-async def current_policy(db,actor,course_id,policy_id):
-    # Use the same organization policy lock as policy administration. Existing
-    # attempts and their grading paths never call this: their rules stay frozen.
-    await b.execute(db,'SELECT pg_advisory_xact_lock(hashtextextended(:key,0))',key='policy:'+str(actor.org_id))
-    p=b.must(await b.one(db,"SELECT * FROM ea.policy_version WHERE org_id=:org AND course_id=:course AND policy_type='course' ORDER BY version DESC,created_at DESC LIMIT 1",org=actor.org_id,course=course_id))
-    if str(p['id'])!=str(policy_id):fail('POLICY_VERSION_CONFLICT',409,'请刷新并使用当前课程策略；历史作答仍使用原冻结策略')
-    global_policy=b.must(await b.one(db,"SELECT id FROM ea.policy_version WHERE org_id=:org AND course_id IS NULL AND policy_type='global' ORDER BY version DESC,created_at DESC LIMIT 1",org=actor.org_id))
-    if p['parent_policy_id']!=global_policy['id']:fail('POLICY_PARENT_STALE',409,'全局策略已更新，请先追加与当前全局规则对齐的课程策略；历史作答不受影响')
-    return b.policy_rules(p)
 
 
 async def concepts(db,actor,course_id,ids):
@@ -395,35 +385,56 @@ async def generate_research(course_id, request, actor, db, data, course, source,
     return await read_task(UUID(task),request,actor,db)
 
 
+# 根据请求者身份返回任务元数据；恢复资格由数据库时钟和封存记录判定。
 @router.get('/tasks/{task_id}')
 @safe
 async def read_task(task_id:UUID,request:Request,actor=Depends(require_actor),db=Depends(get_db_session)):
-    t=b.must(await b.one(db,'SELECT * FROM ea.task_run WHERE id=:id AND org_id=:org',id=task_id,org=actor.org_id))
+    t=b.must(await b.one(db,'SELECT *,lease_until<=clock_timestamp() AS lease_expired FROM ea.task_run WHERE id=:id AND org_id=:org',id=task_id,org=actor.org_id))
     if actor.role=='admin':require_admin(actor,'operations.manage')
-    elif actor.role=='teacher':await require_course(db,actor,t['course_id'],action='content.generate')
-    else:fail('SCOPE_DENIED',403)
+    elif actor.role=='teacher':
+        if t['operation']=='recommend':fail('SCOPE_DENIED',403)
+        await require_course(db,actor,t['course_id'],action='content.generate')
+    else:
+        from src.education.recommendation_lifecycle import require_student_owner
+        await require_student_owner(db, actor, t)
     result={k:t[k] for k in ['id','org_id','course_id','operation','status','execution_epoch','attempt_count','max_attempts','budget_limit','budget_spent','error_code','result_refs','created_at','updated_at']}
-    if t['status']=='running' and t['lease_until'] and t['lease_until'] <= datetime.now(timezone.utc):
+    paid_recommendation = t['operation']=='recommend' and bool(t['input_refs'].get('budget_limit'))
+    if not paid_recommendation and t['status']=='running' and t['lease_expired']:
         result.update(status='failed',error_code='JOB_OUTCOME_UNKNOWN')
     if actor.role=='admin':result['result_refs']={}
     can_cancel=result['status'] in ('queued','running')
     result.update(capability_status=None,run_mode=t['input_refs'].get('run_mode'),output_kind='none' if actor.role=='admin' else ('resource_candidate' if t['operation']=='generate' else 'projection'),can_cancel=can_cancel,can_retry=False,retry_block_reason='真实研究任务恢复尚未接通',cancellation_scope='prevent_result_application' if can_cancel else None,etag=b.etag(t['execution_epoch']))
+    if t['operation'] == 'recommend':
+        from src.education.recommendation_lifecycle import recovery_state
+        recovery = recovery_state(t)
+        result.update(recovery_state=recovery, can_recover=recovery=='handoff_ready',
+                      retry_block_reason='正式 B 仅支持交回已封存的结果',
+                      run_mode='execute' if paid_recommendation else None)
+        result['output_kind'] = 'recommendation' if actor.role!='admin' and t['status']=='succeeded' else 'none'
     return b.clean(result)
 
 
+# 将取消或恢复与命令审计放入同一事务，重放时复核请求者权限。
 @router.post('/tasks/{task_id}/commands')
 @safe
 async def task_command(task_id:UUID,request:Request,actor=Depends(require_actor),db=Depends(get_db_session)):
     data=await payload(request,'TaskCommand');task=await read_task(task_id,request,actor,db)
     if data['command']=='retry':fail('RESEARCH_RETRY_UNAVAILABLE',409,'本版没有可恢复的异步研究任务；不能以新任务绕过预算')
+    if data['command']=='recover' and actor.role!='student':fail('SCOPE_DENIED',403)
+    # 恢复先锁画像再锁任务，取消只锁任务，避免与 worker 发生反序等待。
     async def change():
+        if data['command'] == 'recover':
+            from src.education.recommendation_lifecycle import recover
+            row = b.must(await b.one(db, 'SELECT * FROM ea.task_run WHERE id=:id AND org_id=:org',
+                                     id=task_id, org=actor.org_id))
+            return await recover(db, row, request, data['expected_execution_epoch'])
         current=b.must(await b.one(db,'SELECT * FROM ea.task_run WHERE id=:id AND org_id=:org FOR UPDATE',id=task_id,org=actor.org_id))
         b.matching(request,b.etag(current['execution_epoch']))
         if data['expected_execution_epoch']!=current['execution_epoch']:fail('VERSION_CONFLICT',409)
         if current['status'] not in ('queued','running'):fail('TASK_TERMINAL',409,'已结束任务不能取消')
-        await b.execute(db,"UPDATE ea.task_run SET status='cancelled',execution_epoch=execution_epoch+1,cancelled_at=now(),completed_at=now(),lease_until=NULL,updated_at=now() WHERE id=:id",id=task_id)
+        await b.execute(db,"UPDATE ea.task_run SET status='cancelled',error_code=NULL,execution_epoch=execution_epoch+1,cancelled_at=now(),completed_at=now(),lease_until=NULL,updated_at=now() WHERE id=:id",id=task_id)
         return {'task_id':str(task_id)}
-    await b.write_once(db,actor,request,'task.cancel',data,task['course_id'],change)
+    await b.write_once(db,actor,request,'task.'+data['command'],data,task['course_id'],change)
     return await read_task(task_id,request,actor,db)
 
 

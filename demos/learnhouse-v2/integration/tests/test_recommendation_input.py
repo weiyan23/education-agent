@@ -1,4 +1,6 @@
 """Synthetic, in-memory profile inputs. No database, model or student execution."""
+import json
+from tempfile import TemporaryDirectory
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -10,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from profiling.run_store import fingerprint
-from recommendation_input import exercise_lookup_path, prepare_versioned_context
+from recommendation_input import freeze_registration, exercise_lookup_path, prepare_versioned_context
 from research_adapter import AdapterError
 
 
@@ -66,6 +68,28 @@ class RecommendationInputTests(unittest.TestCase):
         with self.assertRaises(AdapterError) as found:
             self.prepare()
         self.assertEqual(found.exception.code, code)
+
+    # 验证依赖哈希、冻结副本、证据映射与篡改拒绝。
+    def test_freeze_and_reload_registration(self):
+        self.profile['course_id'] = str(self.row['course_id'])
+        source = {'profile_sha256': fingerprint(self.profile), 'catalog_sha256': fingerprint(self.catalog),
+                  'goal_concept_ids':['java.condition'], 'requirements':['条件判断']}
+        self.row.update(research_fields={'recommendation_input': source},
+                        evidence_manifest=[{'record_id':'synthetic-e1','evidence_id':'business-e1'}])
+        with TemporaryDirectory() as store:
+            for obj in (self.catalog, self.profile):
+                (Path(store)/(fingerprint(obj)+'.json')).write_text(json.dumps(obj))
+            frozen = freeze_registration(store, self.row, ['outside','java.condition'])
+            self.assertEqual(frozen, freeze_registration(store,self.row,['java.condition']))
+            source['requirements'].clear()
+            self.assertEqual(frozen['requirements'], ['条件判断'])
+            self.assertNotEqual(frozen['context_sha256'], freeze_registration(store,self.row,['java.condition'])['context_sha256'])
+            self.row['evidence_manifest'] = []
+            with self.assertRaisesRegex(AdapterError,'UNMAPPED_EVIDENCE'):
+                freeze_registration(store,self.row,['java.condition'])
+            (Path(store)/(source['profile_sha256']+'.json')).write_text('{}')
+            with self.assertRaisesRegex(AdapterError,'INPUT_HASH_MISMATCH'):
+                freeze_registration(store,self.row,['java.condition'])
 
     def test_context_binds_version_hash_and_simulated_source(self):
         result = self.prepare()
