@@ -469,14 +469,17 @@ class TestV2PostgresBridgeAndCLI(unittest.TestCase):
                 ),
                 encoding='utf-8',
             )
+            ingest_command = [
+                sys.executable, 'manage_profile_store.py', '--db', str(db),
+                '--course', 'java_basics', '--student', 'cli_stu_1', '--event-file', str(evt_file),
+            ]
+            preview = subprocess.run(
+                [*ingest_command, '--preview'], capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(json.loads(preview.stdout)['status'], 'preview')
+            self.assertFalse(db.exists())
             res_ingest = subprocess.run(
-                [
-                    sys.executable, 'manage_profile_store.py',
-                    '--db', str(db),
-                    '--course', 'java_basics',
-                    '--student', 'cli_stu_1',
-                    '--event-file', str(evt_file),
-                ],
+                ingest_command,
                 capture_output=True,
                 text=True,
                 check=True,

@@ -29,13 +29,31 @@ def main():
     parser.add_argument('--env-file', type=Path, default=Path('.env'), help='模型配置文件路径（仅 --execute 时读取）')
     parser.add_argument('--cache', type=Path, default=Path('cache/profile-store'), help='模型缓存目录')
     parser.add_argument('--max-calls', type=int, choices=range(1, 13), default=12)
-    parser.add_argument('--execute', action='store_true', help='显式允许调用配置好的模型，默认仅确定性投影')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--execute', action='store_true', help='显式允许调用配置好的模型，默认仅确定性投影')
+    mode.add_argument('--preview', action='store_true', help='预览操作，不打开数据库或读取模型配置')
 
     args = parser.parse_args()
+    action = args.action
+    if action is None:
+        if args.event_file:
+            action = 'ingest'
+        elif args.rebuild:
+            action = 'rebuild'
+        elif args.history:
+            action = 'history'
+    if action is None:
+        parser.error('请指定 --event-file、--rebuild、--history 或 --action 操作之一')
+    if action == 'ingest' and not (args.event_file and args.event_file.is_file()):
+        parser.error(f'事件文件不存在: {args.event_file}')
+    if args.preview:
+        print(json.dumps({'status': 'preview', 'action': action, 'org_id': args.org,
+                          'course_id': args.course, 'student_id': args.student}, ensure_ascii=False))
+        return
     catalog = json.loads(args.catalog.read_text(encoding='utf-8-sig')) if args.catalog.is_file() else {'concepts': {}}
 
     client = None
-    if args.execute:
+    if args.execute and action != 'history':
         settings = read_env(args.env_file)
         limit = min(args.max_calls, int(settings.get('ZZZ_MAX_CALLS', '12')))
         client = CachedChatClient(
@@ -51,19 +69,7 @@ def main():
 
     with SQLiteProfileVersionStore(args.db) as store:
         pipeline = ProfileEventPipeline(store, client=client, catalog=catalog)
-        action = args.action
-        if action is None:
-            if args.event_file:
-                action = 'ingest'
-            elif args.rebuild:
-                action = 'rebuild'
-            elif args.history:
-                action = 'history'
-
-        res = None
-        if action == 'ingest' or (args.event_file and action is None):
-            if not args.event_file or not args.event_file.is_file():
-                parser.error(f'事件文件不存在: {args.event_file}')
+        if action == 'ingest':
             raw_event = json.loads(args.event_file.read_text(encoding='utf-8-sig'))
             res = pipeline.ingest_and_apply(raw_event, catalog=catalog)
         elif action == 'rebuild':
@@ -75,7 +81,7 @@ def main():
                 operator_id=args.operator_id,
                 catalog=catalog,
             )
-        elif action == 'history':
+        else:
             res = {
                 'org_id': args.org,
                 'course_id': args.course,
@@ -83,9 +89,6 @@ def main():
                 'current': store.get_current_profile(args.org, args.course, args.student),
                 'versions': store.list_versions(args.org, args.course, args.student),
             }
-        else:
-            parser.error('请指定 --event-file、--rebuild、--history 或 --action 操作之一')
-
         if args.output is not None:
             args.output.mkdir(parents=True, exist_ok=True)
             (args.output / 'profile-store-result.json').write_text(

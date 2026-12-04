@@ -144,6 +144,8 @@ def build_command(artifacts, data, job_id):
         args.extend(['--approve-sha256', approval])
     output = artifacts.root / 'runs' / ('workbench-' + job_id)
     args.extend(['--output', str(output)])
-    if mode != 'preview':
+    if mode == 'preview' and op == 'profile_store':
+        args.append('--preview')
+    elif mode != 'preview':
         args.append('--save' if mode == 'save' else '--execute')
     return args, output.relative_to(artifacts.root).as_posix()
