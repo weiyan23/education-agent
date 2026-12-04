@@ -1,6 +1,6 @@
 # 研究内容二 · V2.1 本地接口与阶段契约
 
-更新：2026-11-26。文档修订号：`contract-v2.1-profiling-sequence`。序列 JSON 的原有 `dynamic-learning-sequence-input-v1` / `output-v1` schema 名称保留，来源与置信度语义按本修订执行。
+更新：2026-12-04。文档修订号：`contract-v2.1-profiling-sequence`。序列 JSON 的原有 `dynamic-learning-sequence-input-v1` / `output-v1` schema 名称保留，来源与置信度语义按本修订执行。
 
 范围：Python 研究函数、CLI、旧本地工作台和离线测试。**不表示真实 S08/T11、HTTP 鉴权、LearnHouse 数据库画像版本或事件订阅已接入。** V2.1 的合成预览只能用于演示。
 
@@ -76,7 +76,15 @@ CLI 默认预览。`--revoke-record-id` 对应 submission_voided；`--correction
 
 `get_class_learning_summary_for_t11` 仅格式化调用方已授权的名单。教师身份、课程/班级归属和 P15 权限须在真实 API 层实现；当前函数不是鉴权接口。S08/T11 真页面接线与用户权限测试仍是后续交付。
 
-## 5. 验证记录
+## 5. 本地版本库与业务事件桥接
+
+`ingest_v2_domain_event` 和 `ingest_submission_receipt` 接收显式提供的业务事件与提交回执。事件来源标记用于隔离数据，在线调用方仍须核验身份、课程授权与事件来源。`ProfileEventPipeline` 负责本地 SQLite 证据管理、版本提交和失效重建。`ProfileStoreProtocol` 约定组织、课程、学生三元范围以及版本、指纹、状态和当前版本标记。失败的增量计算不替换有效版本。
+
+PostgreSQL 桥接层构造评分生效、改分和笔记撤权的领域事件，将知识点代码映射到业务 UUID，并为调用方构造 `ea.task_run` 和 `ea.profile_version` 的持久化操作。它保留业务事务所需的范围和版本约束。当前在线评分流程尚未调用这个桥接器。
+
+从本地版本库导出的推荐和评估结果继承上节的结构校验与来源约束。`version_id` 和 `profile_sha256` 标识本地快照。业务推荐 worker 另外要求符合 PostgreSQL 契约的当前画像与研究产物。
+
+## 6. 验证记录
 
 V2.1 已实测 59 项离线测试：研究二 11、集成回归 22、原推荐 13、原画像 8、原增量画像 5，均通过。包含新 live 工厂→重建→原推荐链、撤权、跨课程、来源声明、CLI 与恢复；未使用付费模型、Java 或业务数据库。运行命令见 [模块说明](../README_RESEARCH_TWO.md)。
 

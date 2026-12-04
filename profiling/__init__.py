@@ -29,7 +29,21 @@ def __getattr__(name):
         from .synthetic_sequence import generate_synthetic_sequences
         return generate_synthetic_sequences
     if name in ('export_profile_for_recommendation', 'export_evidence_for_evaluation',
-                'get_learning_state_for_s08', 'get_class_learning_summary_for_t11'):
+                'get_learning_state_for_s08', 'get_class_learning_summary_for_t11',
+                'export_profile_for_recommendation_from_store', 'export_evidence_for_evaluation_from_store',
+                'get_learning_state_for_s08_from_store', 'get_class_learning_summary_for_t11_from_store'):
         from . import adapter
         return getattr(adapter, name)
+    if name in ('IngestedEventBundle', 'IngestionError', 'ingest_v2_domain_event',
+                'ingest_submission_receipt', 'to_ea_state', 'from_ea_state',
+                'to_ea_trigger_type', 'normalize_provenance'):
+        from . import ingestion
+        return getattr(ingestion, name)
+    if name in ('ProfileStoreProtocol', 'SQLiteProfileVersionStore',
+                'VersionConflictError', 'IdempotencyConflictError', 'ProvenanceIsolationError'):
+        from . import version_store
+        return getattr(version_store, name)
+    if name == 'ProfileEventPipeline':
+        from .pipeline import ProfileEventPipeline
+        return ProfileEventPipeline
     raise AttributeError(f"module 'profiling' has no attribute '{name}'")

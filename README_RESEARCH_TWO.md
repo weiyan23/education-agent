@@ -1,8 +1,8 @@
 # 研究内容二：学生画像与行为序列 · V2.1 阶段交付
 
-更新：2026-11-26。本说明以 V2.1 修复后的代码为准，详细字段见 [接口与契约](docs/research-content-2-contract.md)。
+更新：2026-12-04。本说明以 V2.1 修复后的代码为准，详细字段见 [接口与契约](docs/research-content-2-contract.md)。
 
-**当前交付是根研究包、CLI 和离线回归。** 已修复改分重建、课程撤权、输出有效性和模拟数据边界；尚未完成真实事件消费、LearnHouse 画像版本落库、S08/T11 页面与受认证接口。数据格式化函数不是权限服务，合成序列不是研究效果验证。
+**当前交付是根研究包、CLI 和离线回归。** 已修复改分重建、课程撤权、输出有效性和模拟数据边界；本地事件摄入和 SQLite 版本存储已合入。LearnHouse 在线事件订阅、S08/T11 页面与受认证接口仍待接线。数据格式化函数不是权限服务，合成序列不是研究效果验证。
 
 ## 已完成的范围
 
@@ -17,6 +17,23 @@
 | `tests/test_research_two.py`、`tests/test_profiling_integration.py` | 11 项基础样例、22 项边界与跨原推荐/CLI 回归 |
 
 新增 `evidence_kind` 枚举不代表多题型画像算法已完成。原 `StudentProfile` 仍主要分析 Java 作答；教师评分目前参与有效性及修订记录，尚未成为新的多源认知模型。
+
+## 画像持久化与研究工作台
+
+- `profiling/ingestion.py` 将显式提供的 V2 业务事件和本地提交回执转换为研究证据，区分代码、客观题和教师评分并隔离模拟来源。
+- `profiling/version_store.py` 和 `profiling/pipeline.py` 提供本地 SQLite 版本链、重复事件防重、当前版本并发检查，以及改分和撤权后的失效重建。
+- `demos/learnhouse-v2/integration/profiling_bridge.py` 提供 V2 业务行转换及 PostgreSQL 写入适配器。在线评分流程仍使用课程统计。适配器需要由有权限的调用方接到真实事件事务。
+- 根目录研究工作台提供学习记录、资源库和存档评估入口。LearnHouse 的合成时序预览继续显示三组只读样例。
+
+在仓库根目录运行以下命令可读取本地版本链，或将授权范围内的事件文件摄入本地 SQLite。重建默认使用确定性证据投影。显式授权的模型执行另用 `--execute`。
+
+```bash
+python manage_profile_store.py --db runs/profile_store.sqlite3 --course java_basics --student stu_01 --history
+python manage_profile_store.py --db runs/profile_store.sqlite3 --course java_basics --student stu_01 --event-file path/to/event.json
+python manage_profile_store.py --db runs/profile_store.sqlite3 --course java_basics --student stu_01 --rebuild --reason "核对改分后重建"
+```
+
+运行 `python -m unittest discover -s tests -p test_profile_persistence.py` 可复测版本存储和事件转换。
 
 ## 运行与验证
 
@@ -57,7 +74,7 @@ PYTHONPATH=tests PYTHONDONTWRITEBYTECODE=1 python -B -m unittest test_profiling_
 - **S08/T11**：S08 保留逐项观察与计数，使用“有观察记录”而非票数推断总体掌握；失效画像不返回旧卡片。T11 的名单必须由调用方先授权；当前函数本身不完成教师身份、班级归属或 P15 鉴权。
 - **合成演示**：输出明确携带 `synthetic_demo_data`、`is_synthetic=true`、`learning_evidence_eligible=false`；`temporal_confidence=none`，单点趋势为 `insufficient_data`。只可称模拟结果变化，不能声称真实掌握提升。
 
-下一阶段需接入真实事件与版本存储、完成页面/API 权限闭环，和 C/D 统一版本及有效证据契约，再验证多源画像、真实时序模型和研究效果。
+下一阶段需把真实业务事件接到版本存储和受认证页面/API，和 C/D 统一版本及有效证据契约，再验证多源画像、真实时序模型和研究效果。
 
 ## 历史提交记录
 
