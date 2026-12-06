@@ -95,11 +95,13 @@ class GenerationCandidateTests(unittest.TestCase):
         config.write_text("ZZZ_API_KEY=FAKE\nZZZ_BASE_URL=https://offline.invalid\nZZZ_MODEL=offline-model\n")
         responses = _FixtureResponses(DIMENSIONS)
         requests = []
+        prompts = []
 
         def fake_chat(url, key, payload, timeout):
             messages = payload["messages"]
             job = json.loads(messages[-1]["content"])
             requests.append(job)
+            prompts.append(messages[0]["content"])
             stage = "review_question" if job["candidate"] is not None else "generate_question"
             output = responses.complete_validated(stage, messages, lambda _: None)
             return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(output)}}]}
@@ -120,6 +122,17 @@ class GenerationCandidateTests(unittest.TestCase):
             self.assertEqual(run_real_candidate(self.storage, lambda: True, **kwargs), candidate)
         self.assertEqual(cli.call_count, 1)
         self.assertEqual(len(requests), 4)
+        report_path = self.storage / "real-job" / "output" / "generation.json"
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertIn("skill_selection", report)
+        selection = report["skill_selection"]
+        self.assertEqual(selection["profile"], "numeric-checked-v1")
+        self.assertTrue(selection["text"].strip())
+        for index in (0, 2):
+            self.assertIn(selection["text"], prompts[index])
+        for index in (1, 3):
+            self.assertNotIn(selection["text"], prompts[index])
+            self.assertNotIn("skill_selection", requests[index])
         self.assertIn("练习结冰阈值", json.dumps(requests[0], ensure_ascii=False))
         self.assertIn("课程材料包含边界判断", json.dumps(requests[0], ensure_ascii=False))
         self.assertEqual(candidate.provenance, "real")

@@ -6,7 +6,7 @@
 
 新版学生端、教师端和管理后台位于 [`demos/learnhouse-v2`](demos/learnhouse-v2/README.md)，包含固定版本 LearnHouse 社区源码、自有教育业务扩展、数据设计和验收记录。按[本地运行说明](demos/learnhouse-v2/RUN_LOCAL.md)准备独立数据库与依赖后，在该目录运行 `python scripts/local_demo.py start`。
 
-本版已实现真实登录、发布、作答、批阅、复核及成绩统计；研究模型尚未正式接入 Web。以下根目录原型和研究模块保留，用于后续适配与验证；两个入口的运行环境和数据不能混用。源码目录不包含密码、API 密钥、运行数据库或原始学生数据。
+本版已实现真实登录、发布、作答、批阅、复核及成绩统计；V2 教师 Java 出题已通过适配器调用根目录研究入口，包含模型生成、六维审核和最多一次修订，详见[出题交接说明](demos/learnhouse-v2/deliverables/03-demo/research-generation-handoff.md)。以下根目录工作台与 V2 的运行环境和数据不能混用。源码目录不包含密码、API 密钥、运行数据库或原始学生数据。
 
 ## 首次启动
 
@@ -35,7 +35,7 @@ python serve_workbench.py
 
 `compare_recommendation.py`、`sweep_recommendation.py` 是推荐对照实验入口。`continue_java5_three.py`、`diagnose_api.py` 是绑定特定历史数据、检查点或异常的专用脚本，保留用于追溯，不是首次启动步骤，也不应直接用于新批次。为保留历史恢复关联，暂不移动或批量改写这些脚本。
 
-`runs/`、`artifacts/`、`cache/` 和数据目录仅留在本机，不提交 Git。RSI 四方案试验位于工作目录中的独立实验区，目前未接入正式系统，也不包含在本仓库中。
+`runs/`、`artifacts/`、`cache/` 和数据目录仅留在本机，不提交 Git。RSI 原始试验保留在独立研究区；本仓库仅包含选定技能文本及独立失败反馈更新入口，不包含原始题稿或批量实验运行器。
 
 ### 后端代码职责
 
@@ -73,7 +73,7 @@ python serve_workbench.py
 
 目前是小规模、人工复核的原型：没有真实学生使用新题的学习效果证据；模型仍可能误归因；生成题保持`needs_review`及`ready_for_student=false`，不自动交付。新题接收接口已验证，历史回放不等于新题真实反馈。
 
-展示按《目前进展》的讲解顺序组织为“系统方法 → 实际案例 → 技能进化实验”。技能实验页（`/#skills`）为截至 2026-11-05 的固定结果摘要，数值核对自独立实验区 `final-results.json`，同时显示严格字面与允许输入缓冲两种统计口径；不表示技能机制已经接入正式系统。
+展示按《目前进展》的讲解顺序组织为“系统方法 → 实际案例 → 技能进化实验”。技能实验页（`/#skills`）为截至 2026-11-05 的固定结果摘要，数值核对自独立实验区 `final-results.json`，同时显示严格字面与允许输入缓冲两种统计口径；该页不是当前技能执行状态，当前用法见下文。
 
 ## 数据与配置
 
@@ -166,6 +166,22 @@ python generate_question.py --recommendation-run runs/已完成的正式推荐�
 出题、修订和审核提示均禁止原题及只改名词、场景或数值的近重复题，不允许以复习理由豁免。允许继续练习同一知识点或基础算法，但要求任务或关键推理有实质变化；审核模型在六维审核的`student_fit`维度检查重复。对照范围限于实际提供的历史题目，提示约束不等于已经实现全历史语义去重。
 
 出题与六维审核的输出上限默认6000 token（含模型推理），可用`--max-output-tokens`显式调整，不再沿用画像的`ZZZ_MAX_TOKENS`。实际值写入检查点，恢复时必须一致。coverage只列本轮目标，输入、输出等辅助知识不扩大目标集合。B推荐交接的完整证据保存在`request.json`；模型提示保留全部目标相关观察和汇总，但原始题干、代码只展开推荐明确引用的记录，其余保留来源索引。教师直接目标入口仍保留全部相关原始证据。
+
+### 出题技能与独立更新
+
+新建出题任务默认使用 `numeric-checked-v1`：通用规则加上按目标 ID 精确选取的专项规则。首稿与最多一次修订使用同一技能快照，六维审核保持独立。V2 沿用原 CLI 调用即可使用默认技能，无需改变请求格式或新增服务。
+
+CLI 的 `--skill-profile` 可选 `numeric-checked-v1`（默认）、`hasp-text-v1`（样例性质提醒试用）、`modular-v0`、`assistant-v1`、`wiki-v1` 或 `none`；`--skill-library` 可载入候选 JSON，二者互斥。HASP 试用版只增补文字提醒，两轮小试总分持平且仍有样例错误，不包含自动程序检查绑定。
+
+```powershell
+python generate_question.py --student research-demo --scope java.string --targets java.string --requirement "生成保留空格的字符串练习" --skill-profile hasp-text-v1
+python update_generation_skills.py --generation-run runs/某出题任务 --output runs/skill-update-001
+python generate_question.py --student research-demo --scope java.string --targets java.string --requirement "设计一道新练习" --skill-library runs/skill-update-001/candidate-library.json
+```
+
+以上默认仅预览。更新读取指定稿的失败审核项，也可按预览给出的模板用 `--feedback` 补充定位到字段的人工或工具反馈；审核漏检时仍可据具体证据提出更新。没有失败反馈不调用模型。显式执行更新最多一个逻辑步骤、两次请求，只允许在原条款锚点后增补，保留父库、差异和候选，不能删除重写原规则或自动覆盖默认。连续更新以实际使用的候选为父库。
+
+技能快照随 `skill-selection.json` 和 `generation.json` 保存。切换技能需新建出题任务，不能接着旧检查点运行。V2 此次使用默认技能；试用版选择和技能更新暂由上述研究 CLI 完成，没有新增 V2 页面按钮。原有付费确认、人工发布和 Java 单独授权保持不变。同稿修订不算跨题 RSI 收益。
 
 ### 接收与更新
 

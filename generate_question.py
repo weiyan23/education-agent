@@ -9,6 +9,7 @@ from profiling.run_store import RunStore, RecordedTransport, atomic_json, finger
 from recommendation.history import load_usage_history
 from recommendation.context import prepare_context, build_generation_request
 from generation.workflow import PROMPT_VERSION, load_recommendation, run_generation, validate_request
+from generation.skills import DEFAULT_SKILL_PROFILE, load_skill_selection, profile_options
 
 
 def main():
@@ -21,6 +22,10 @@ def main():
     parser.add_argument('--scope', nargs='+')
     parser.add_argument('--targets', nargs='+')
     parser.add_argument('--requirement', action='append', default=[])
+    skill_options = parser.add_mutually_exclusive_group()
+    skill_options.add_argument('--skill-profile', choices=[v['value'] for v in profile_options()],
+                               help='Saved skill version; defaults to '+DEFAULT_SKILL_PROFILE)
+    skill_options.add_argument('--skill-library', type=Path, help='Saved candidate-library.json for continued research')
     parser.add_argument('--output', type=Path, default=Path('runs/generation-001'))
     parser.add_argument('--cache', type=Path, default=Path('cache/generation'))
     parser.add_argument('--env-file', type=Path, default=Path('.env'))
@@ -56,11 +61,16 @@ def main():
             goal_concept_ids=args.targets, requirements=args.requirement, profile=profile, usage_history=history)
         req = build_generation_request(ctx, selected_concept_ids=args.targets, reason='教师直接指定目标与要求')
     validate_request(req)
+    skills = load_skill_selection(req['target_concept_ids'],
+        profile=args.skill_profile or DEFAULT_SKILL_PROFILE, library_path=args.skill_library)
+    if args.skill_library:
+        inputs['skill_library'] = {'file': str(args.skill_library), 'library_sha256': skills['library_sha256']}
     print(json.dumps({'mode': 'execute' if args.execute else 'preview', 'request_sha256': fingerprint(req),
         'usage_history_supplied':'question_usage' in req,'question_usage_records':len(req.get('question_usage',[])),
         'target_source': req['target_source'], 'target_concept_ids': req['target_concept_ids'],
         'max_content_revisions': 1, 'max_logical_calls': 4, 'request_limit_including_retries': args.max_calls,
         'max_output_tokens': args.max_output_tokens,
+        'skill_selection': {k: skills[k] for k in ('profile', 'selected_skill_ids', 'provenance')},
         'java_execution': 'separate_explicit_approval', 'ready_for_student': False}, ensure_ascii=False, indent=2), flush=True)
     if not args.execute: return
     settings = read_env(args.env_file)
@@ -73,13 +83,14 @@ def main():
         *sorted((base/'recommendation').glob('*.py')), *sorted((base/'profiling').glob('*.py')),
         *sorted((base/'submissions').glob('*.py')),base/'verify_java.py']
     identity = {'request_sha256': fingerprint(req), 'inputs': inputs, 'prompt_version': PROMPT_VERSION,
+        'skill_selection_sha256': fingerprint(skills),
         'model': client.model, 'stage_models': client.stage_models, 'url': client.url, 'max_tokens': client.max_tokens, 'timeout': client.timeout,
         'max_content_revisions': 1, 'execution_policy': 'separate_explicit_approval',
         'implementation_sha256': {str(p.relative_to(base)): hashlib.sha256(p.read_bytes()).hexdigest() for p in code}}
     with RunStore(args.output, identity, limit, resume=args.resume, secret=client.key) as store:
         client.transport = RecordedTransport(store, send_chat); client.event_sink = store.api_event
         atomic_json(args.output/'manifest.json', {'schema': 'generation-run-v1', 'identity': identity, 'request_limit': limit})
-        result = run_generation(store, client, req)
+        result = run_generation(store, client, req, skill_selection=skills)
         print(json.dumps({k: result[k] for k in ('question_id', 'status', 'requests_reserved', 'ready_for_student')}, ensure_ascii=False, indent=2))
         if result['status'] == 'failed': raise RuntimeError('Generation failed; inspect --trace')
 

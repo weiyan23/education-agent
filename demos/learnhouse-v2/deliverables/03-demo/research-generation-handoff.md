@@ -1,5 +1,15 @@
 # 教学资源生成接入说明
 
+## 2026-12-06 出题技能轻量接入
+
+V2 原来的“模型生成 Java 练习”继续调用本仓库 `generate_question.py`，现在新任务默认先按目标加载 `numeric-checked-v1` 的通用和专项技能，再生成首稿；最多一次内容修订沿用同一技能快照，六维审核保持独立。没有增加模型步骤、数据库表、服务或 V2 请求字段，原有权限核对和人工发布流程保持不变。更新部署代码并重启现有服务后生效。
+
+生成产物的 `generation.json.skill_selection` 和同目录 `skill-selection.json` 记录实际技能。`hasp-text-v1` 仅为文字提示试用版，暂通过研究 CLI 的 `--skill-profile` 选择；新候选通过 `--skill-library` 载入。本次没有把实验中的程序检查绑定当作任意题型通用能力接入。
+
+开发人员可对已保存运行目录执行 `python update_generation_skills.py --generation-run <目录>`，先预览失败审核项；模型漏检时，可按预览模板增加 `--feedback <反馈JSON>`。显式执行后只做局部增补，候选单独保存，下一题通过 CLI 选用。V2 的研究运行目录位于配置的任务存储下 `<job-id>/output/`，由维护者访问；不向浏览器开放服务器路径或新增 RSI 操作。该入口的详细用法见仓库 README。
+
+本次离线验证：根套件199项，198通过、1项真实Java冒烟跳过；V2适配器与候选套件48项通过，其中固定响应验证真实CLI默认技能进入首稿和修订、审核独立、任务重放和快照保存。Windows测试仅在测试进程替换既有Linux解释器/目录默认值，未改变部署配置。本次未调用真实模型、未执行Java，也未启动数据库或重跑HTTP发布验收；下方旧验收记录保留原日期。
+
 ## 合成联调的输入和操作
 
 基线为 `7fda4a4`。按 RUN_LOCAL 准备独立的本地课程数据库，使用合成演示课程 A 和其中的学生 A。启动 API 前在同一个终端将 `EA_GENERATION_FIXTURE_COURSE_ID` 设为初始化文件 `.runtime/demo-accounts.local.json` 中 `objects.courses[0].id` 的整数值。已有 API 进程需要按 RUN_LOCAL 重启以读取配置。
