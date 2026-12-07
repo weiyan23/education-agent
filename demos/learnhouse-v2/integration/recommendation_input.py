@@ -10,9 +10,9 @@ from pathlib import Path
 from copy import deepcopy
 from urllib.parse import urlencode
 
-from profiling.run_store import fingerprint
+from profiling.run_store import atomic_json, fingerprint
 from recommendation.comparison import validate_decision
-from recommendation.context import prepare_context
+from recommendation.context import GRADE_PROFILE_KIND, prepare_context
 from research_adapter import AdapterError
 
 
@@ -52,14 +52,19 @@ def prepare_versioned_context(
         or row["version"] != expected_version
     ):
         raise AdapterError("STALE_PROFILE")
-    if row["method_kind"] != "research_prototype":
+    if not isinstance(profile, dict) or profile.get("status") != "completed":
+        raise AdapterError("INCOMPLETE_PROFILE")
+    if profile.get('profile_kind') == GRADE_PROFILE_KIND:
+        if (row['method_kind'] != 'rule_statistics' or row['method_version'] != 'effective-grade-statistics-v1'
+                or profile.get('profile_version_id') != str(row['id'])
+                or profile.get('course_id') != str(course_id)):
+            raise AdapterError('INVALID_CURRENT_PROFILE')
+    elif row["method_kind"] != "research_prototype":
         raise AdapterError("RESEARCH_PROFILE_REQUIRED")
-    if row["capability_status"] not in {"connected", "unvalidated"}:
+    elif row["capability_status"] not in {"connected", "unvalidated"}:
         raise AdapterError("PROFILE_NOT_AVAILABLE")
     if row["provenance"] not in {"real", "demo", "manual_example", "simulated", "mixed"}:
         raise AdapterError("INVALID_PROFILE_PROVENANCE")
-    if not isinstance(profile, dict) or profile.get("status") != "completed":
-        raise AdapterError("INCOMPLETE_PROFILE")
 
     # Freeze the same payload that is validated and fingerprinted.
     profile_snapshot = deepcopy(profile)
@@ -131,6 +136,32 @@ def load_frozen_json(store, digest):
     if not isinstance(value, dict) or fingerprint(value) != digest:
         raise AdapterError('INPUT_HASH_MISMATCH')
     return value
+
+
+def freeze_grade_registration(store, row, concepts, evidence):
+    """Bind server-selected, score-only evidence to the grading profile version."""
+    if not evidence or not concepts:
+        raise AdapterError('NO_EFFECTIVE_GRADE_EVIDENCE')
+    catalog = {'version': 'course-grade-observations-v1', 'concepts': concepts}
+    profile = {'profile_kind': GRADE_PROFILE_KIND, 'status': 'completed',
+               'student_id': str(row['student_id']), 'course_id': str(row['course_id']),
+               'profile_version_id': str(row['id']), 'concepts': concepts, 'evidence': evidence}
+    allowed = sorted(concepts)
+    requirements = ['作业总分只描述已生效的学习证据，不能推断单个知识点的掌握程度。']
+    if any(row.get('item_scores') for row in evidence):
+        requirements.append('依据题目绑定的知识点解释逐题得分，区分单知识点和共同考查的题目。单次评分不足以直接判定掌握状态。')
+    prepared = prepare_versioned_context(
+        catalog, profile, row, org_id=row['org_id'], course_id=row['course_id'], student_id=row['student_id'],
+        expected_profile_id=str(row['id']), expected_version=row['version'], allowed_concept_ids=allowed,
+        requirements=requirements,
+    )
+    profile_hash = prepared['profile_ref']['profile_sha256']
+    catalog_hash = fingerprint(catalog)
+    for digest, value in ((catalog_hash, catalog), (profile_hash, profile)):
+        atomic_json(store / (digest + '.json'), value)
+    return {**prepared['profile_ref'], 'catalog_sha256': catalog_hash, 'catalog_version': catalog['version'],
+            'allowed_concept_ids': allowed, 'goal_concept_ids': [], 'requirements': requirements,
+            'context_sha256': fingerprint(prepared['context'])}
 
 
 # 将数据库画像版本、课程范围及执行要求绑定到同一份可复验快照。

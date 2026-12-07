@@ -102,7 +102,7 @@ async def deliver_result(sessions, task, storage):
 
 # 对指定任务领取一次；过期任务走产物恢复分支，不重复申请模型额度。
 async def run_one(sessions, task_id, budget, max_calls, input_store, storage, env_file,
-                  adapter_factory=ResearchAdapter):
+                  adapter_factory=ResearchAdapter, *, allow_demo_grades=False):
     if (not budget.is_finite() or not 0 < budget < 100000000
             or budget != budget.quantize(Decimal('0.000001')) or max_calls not in (1, 2)):
         raise AdapterError('INVALID_BUDGET')
@@ -122,6 +122,8 @@ async def run_one(sessions, task_id, budget, max_calls, input_store, storage, en
         task = await b.one(db, CLAIM, id=task_id, budget=budget)
         claimed = task is not None
         if claimed:
+            if task['input_refs'].get('demo_grade_authorized') and not allow_demo_grades:
+                raise AdapterError('DEMO_GRADE_EXECUTION_NOT_AUTHORIZED')
             if not input_store.is_dir() or not env_file.is_file():
                 raise AdapterError('MODEL_OR_INPUT_STORE_UNCONFIGURED')
             adapter = adapter_factory(storage, current, env_file=env_file)

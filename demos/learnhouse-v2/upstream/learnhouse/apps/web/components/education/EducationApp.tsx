@@ -2492,7 +2492,7 @@ function Submission({
                   <Tag value={d.pipeline.profile} />
                 </div>
                 <Notice>
-                  当前评分更新课程统计；真实事件驱动的研究画像和自动推荐仍待联调。
+                  成绩生效后会更新学习状态。已启用自动推荐的课程，可在学习建议中查看后台生成的结果。
                 </Notice>
                 <Link
                   className={buttonClass('secondary')}

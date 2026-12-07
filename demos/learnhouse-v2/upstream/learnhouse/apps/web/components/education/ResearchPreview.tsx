@@ -63,7 +63,7 @@ export default function ResearchPreview({ role, courseId }: { role: string; cour
           <StatusPill status="warning">结果展示已接入</StatusPill>
           <h2>自适应学习推荐</h2>
           <p>已接入经过校验的推荐结果展示与练习入口。暂无有效研究结果时，保留课程规则建议。</p>
-          <p className="edu-small edu-muted">自动推荐任务尚未开放，画像和证据失效后不能继续使用旧结果。</p>
+          <p className="edu-small edu-muted">配置自动推荐后，成绩生效会触发后台处理。旧画像或证据失效后，旧结果将停止使用。</p>
         </Panel>
         <Panel padded className="edu-stack">
           <StatusPill status="neutral">待接入</StatusPill>

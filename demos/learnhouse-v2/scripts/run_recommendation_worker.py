@@ -1,8 +1,8 @@
-"""使用 Demo API 解释器按任务 ID 领取或恢复正式 B 推荐。"""
+"""使用 Demo API 解释器处理指定推荐，或监听新生效的评分。"""
 import argparse
 import asyncio
 from contextlib import asynccontextmanager, aclosing
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import json
 import os
 import sys
@@ -31,17 +31,53 @@ async def run(args):
     async def session():
         async with aclosing(get_db_session()) as source:
             yield await anext(source)
-    return await run_one(session, args.task_id, args.budget_limit, args.max_calls, *paths)
+    if args.task_id is not None:
+        return await run_one(session, args.task_id, args.budget_limit, args.max_calls, *paths,
+                             allow_demo_grades=args.include_demo_grades)
+
+    from recommendation_input import AdapterError
+    from src.education.recommendation_grades import next_grade_job
+    if os.environ.get('EA_RECOMMENDATION_AUTO') != '1' or not paths[0].is_dir() or not paths[2].is_file():
+        raise ValueError('请启用自动推荐并配置私有输入目录和模型配置')
+    try:
+        budget = Decimal(os.environ.get('EA_RECOMMENDATION_TASK_BUDGET', '0'))
+        if (not budget.is_finite() or not args.budget_limit.is_finite() or not 0 < budget <= args.budget_limit
+                or budget >= 100000000 or budget != budget.quantize(Decimal('0.000001'))):
+            raise ValueError
+    except (InvalidOperation, ValueError):
+        raise ValueError('自动推荐预算无效或超过操作员授权') from None
+    handled = 0
+    while handled < args.max_tasks:
+        task = await next_grade_job(session, budget, paths[0], allow_demo=args.include_demo_grades)
+        if task is None:
+            await asyncio.sleep(2)
+            continue
+        try:
+            result = await run_one(session, task, args.budget_limit, args.max_calls, *paths,
+                                   allow_demo_grades=args.include_demo_grades)
+        except AdapterError as exc:
+            if exc.code == 'TASK_NOT_CLAIMABLE':
+                continue
+            result = {'task_id': str(task), 'error_code': exc.code}
+        handled += 1
+        print(json.dumps(result, ensure_ascii=False), flush=True)
+    return {'processed': handled}
 
 
 # 校验命令行授权和预算，输出推荐回执或稳定错误码。
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--task-id', required=True, type=UUID)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--task-id', type=UUID)
+    target.add_argument('--follow-grades', action='store_true')
+    parser.add_argument('--max-tasks', type=int, help='本轮后台进程最多处理的任务数')
+    parser.add_argument('--include-demo-grades', action='store_true', help='明确授权本轮使用 Demo 成绩摘要')
     parser.add_argument('--confirm-paid', required=True, action='store_true')
     parser.add_argument('--budget-limit', required=True, type=Decimal)
     parser.add_argument('--max-calls', required=True, type=int, choices=(1,2))
     args = parser.parse_args()
+    if args.follow_grades and (args.max_tasks is None or args.max_tasks < 1):
+        parser.error('--follow-grades 需要正数 --max-tasks')
     try:
         print(json.dumps(asyncio.run(run(args)), ensure_ascii=False))
     except ValueError as exc:

@@ -26,7 +26,9 @@ BEGIN
     INSERT INTO ea.resource(org_id,course_id,kind,title,owner_id) VALUES(1,10,'exercise','QA Java',teacher) RETURNING id INTO resource;
     INSERT INTO ea.resource_version(org_id,course_id,resource_id,version,policy_version_id,content_hash,processing_state,
         generation_mode,provenance,created_by,content) VALUES(1,10,resource,1,policy,repeat('b',64),'ready','teacher','demo',teacher,
-        jsonb_build_object('knowledge_point_ids',jsonb_build_array(kp),'questions',jsonb_build_array(jsonb_build_object('prompt','QA')))) RETURNING id INTO version;
+        jsonb_build_object('knowledge_point_ids',jsonb_build_array(kp),'questions',jsonb_build_array(
+            jsonb_build_object('item_id','q1','prompt','QA','maximum_score',60,'knowledge_point_ids',jsonb_build_array(kp)),
+            jsonb_build_object('item_id','q2','prompt','QA','maximum_score',40,'knowledge_point_ids','[]'::jsonb)))) RETURNING id INTO version;
     INSERT INTO ea.rubric_version(org_id,course_id,family_id,version,maximum_score,content_hash,created_by)
         VALUES(1,10,gen_random_uuid(),1,100,repeat('c',64),teacher) RETURNING id INTO rubric;
     INSERT INTO ea.content_check(org_id,course_id,resource_version_id,policy_version_id,check_kind,verdict,checker_version,actor_id)

@@ -1,6 +1,6 @@
 """正式 B 执行边界；模型入口不直接访问业务数据库。"""
 from profiling.run_store import fingerprint
-from recommendation.context import prepare_context
+from recommendation.context import GRADE_PROFILE_KIND, prepare_context
 from recommendation_input import load_frozen_json
 from research_adapter import AdapterError, JobContext, PaidAuthorization, Principal, Snapshot
 
@@ -19,6 +19,9 @@ def execute_b(task, course_codes, input_store, adapter, max_calls):
     if fingerprint(context) != refs['context_sha256']:
         raise AdapterError('FROZEN_INPUT_MISMATCH')
     source = 'real_student' if refs['provenance'] == 'real' else 'test_fixture'
+    if (refs['provenance'] == 'demo' and refs.get('demo_grade_authorized') is True
+            and profile.get('profile_kind') == GRADE_PROFILE_KIND):
+        source = 'demo_grade'
     snapshot = Snapshot(student, catalog, allowed, source, profile=profile,
                         goal_concept_ids=goals, requirements=requirements)
     actor = Principal(str(task['requested_by']), str(task['course_id']), frozenset([student]),

@@ -6,7 +6,7 @@
 
 新版学生端、教师端和管理后台位于 [`demos/learnhouse-v2`](demos/learnhouse-v2/README.md)，包含固定版本 LearnHouse 社区源码、自有教育业务扩展、数据设计和验收记录。按[本地运行说明](demos/learnhouse-v2/RUN_LOCAL.md)准备独立数据库与依赖后，在该目录运行 `python scripts/local_demo.py start`。
 
-V2.1 保留登录、发布、作答、批阅、复核及成绩统计。12 月 4 日集成包含教师出题的授权复核、[本地画像版本库与研究工作台](README_RESEARCH_TWO.md)、[推荐任务及 worker](demos/learnhouse-v2/README_task3.md)。教师和管理员仍可查看合成时序预览。LearnHouse 在线作答和评分尚未自动触发研究画像与推荐。11 月 26 日交付时的功能边界见 [V2.1 历史交付说明](demos/learnhouse-v2/deliverables/06-integration-v21/README.md)。
+V2.1 保留登录、发布、作答、批阅、复核及成绩统计。集成包含教师出题的授权复核、本地画像版本库与研究工作台。开启自动推荐后，生效评分保存学生的成绩证据版本，并由已授权的 worker 使用当前版本执行正式 B 推荐。学生在“学习状态与建议”查看结果。[推荐启用方式](demos/learnhouse-v2/README_task3.md#让生效成绩触发推荐) · [画像模块说明](README_RESEARCH_TWO.md)
 
 必须保留整个仓库，Demo 会调用根研究模块。两个入口的运行环境和数据不能混用。源码不包含密码、API 密钥或运行数据库；新工作树须自行配置独立环境。当前集成分支为 `integration/demo-v2.1-2026-11-26`；此前 V2 验收记录为历史基线，本轮验证边界以 `06-integration-v21/acceptance.json` 为准。
 
@@ -274,7 +274,7 @@ python -m unittest discover -s tests
 
 ### V2.1 阶段边界
 
-默认 Demo 未配置推荐输入目录，任务登记返回 `503 RECOMMENDATION_EXECUTION_UNAVAILABLE`。配置可信产物目录且存在有效业务画像后，学生可以按本人画像版本登记任务。授权的操作员按任务号启动 worker 执行正式 B 推荐，服务端校验并保存结果。学生可以查看、取消本人任务或在符合条件时恢复已封存结果。运行命令、权限和测试见 [推荐任务说明](demos/learnhouse-v2/README_task3.md)。完成作答后仍先更新课程统计。
+默认 Demo 显示课程规则建议。配置可信产物目录且存在有效研究画像后，学生仍可按本人版本手动登记任务。此外可用 `--follow-grades` 处理新生效成绩，无需学生再次登记。学生可以查看、取消本人任务或在符合条件时恢复已封存结果。[推荐任务说明](demos/learnhouse-v2/README_task3.md)
 
 推荐练习资格已纳入普通作答、有效补交/订正授权和可继续草稿；返回 `start_option` 指定本次可用的授权。截止时间、配额、撤权和提交仍由服务端/数据库再次验证。已有无效草稿会被当前开始作答接口复用，推荐映射因此不会把它作为可作答练习返回；修复旧草稿或转换授权不属于本轮范围。
 
