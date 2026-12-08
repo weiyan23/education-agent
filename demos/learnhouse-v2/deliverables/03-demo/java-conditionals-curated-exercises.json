@@ -1,0 +1,79 @@
+{
+  "schema": "java-chapter-curated-v1",
+  "source": {
+    "title": "Think Java, 2e, Chapter 5: Conditionals and Logic",
+    "authors": [
+      "Allen B. Downey",
+      "Chris Mayfield"
+    ],
+    "url": "https://chrismayfield.github.io/ThinkJava2/ch05.html",
+    "license": "CC BY-NC-SA 4.0"
+  },
+  "provenance": "模型生成候选，经人工修订及乐磊钧审核，作为教学流程演示；各环境发布前仍由教师审核。",
+  "groups": [
+    {
+      "title": "初测：Java 条件与逻辑（三题）",
+      "questions": [
+        {
+          "item_id": "q1",
+          "type": "code_text",
+          "language": "java",
+          "maximum_score": 100,
+          "prompt": "请编写程序，根据输入的整数成绩输出对应结果。\n\n判定规则：\n1. 如果成绩不在 0 到 100（含 0 和 100）之间，输出 `非法成绩`；\n2. 如果成绩合法且小于 60，输出 `不及格`；\n3. 如果成绩合法且大于等于 60，输出 `及格`。\n\n三种结果中只能输出一种。\n\n输入格式\n输入一行，包含一个整数 score，表示成绩。\n\n输出格式\n输出一行：`非法成绩`、`不及格` 或 `及格`。\n\n约束\n-1000 ≤ score ≤ 1000。合法成绩范围为 0 ≤ score ≤ 100。\n\n样例 1\n输入\n59\n输出\n不及格\n59 在 0 到 100 之间，因此成绩合法；又因为 59 < 60，所以输出 `不及格`。\n\n样例 2\n输入\n60\n输出\n及格\n60 在合法范围内，并且满足 60 ≥ 60，因此输出 `及格`。\n\n样例 3\n输入\n100\n输出\n及格\n100 是合法范围的上边界，满足 0 ≤ 100 ≤ 100，且 100 ≥ 60，所以输出 `及格`。\n\n样例 4\n输入\n-1\n输出\n非法成绩\n-1 小于 0，不在合法成绩范围内，因此输出 `非法成绩`。",
+          "reference_code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        int score = scanner.nextInt();\n\n        if (score < 0 || score > 100) {\n            System.out.println(\"非法成绩\");\n        } else if (score < 60) {\n            System.out.println(\"不及格\");\n        } else {\n            System.out.println(\"及格\");\n        }\n    }\n}",
+          "explanation": "先使用 `score < 0 || score > 100` 判断成绩是否超出闭区间 [0,100]。这里使用 `||` 表示只要低于下界或高于上界，就属于非法成绩；等于 0 和等于 100 都不会进入非法分支。\n\n若成绩合法，再判断 `score < 60`。小于 60 的成绩输出 `不及格`，其余合法成绩通过 `else` 输出 `及格`，因此 60 这个边界值会被判定为及格。分支顺序保证每个输入只输出一种结果。"
+        },
+        {
+          "item_id": "q2",
+          "type": "code_text",
+          "language": "java",
+          "maximum_score": 100,
+          "prompt": "编写程序，读入两个整数 a 和 b，判断它们的大小关系并输出对应结果：如果 a 大于 b，输出“大于”；如果 a 等于 b，输出“等于”；如果 a 小于 b，输出“小于”。\n\n输入格式\n一行输入两个整数 a 和 b，两个整数之间用空格分隔。\n\n输出格式\n输出一行：当 a>b 时输出“大于”，当 a==b 时输出“等于”，当 a<b 时输出“小于”。\n\n约束\n-1000000000 ≤ a,b ≤ 1000000000。\n\n样例 1\n输入\n8 3\n输出\n大于\n因为 8 大于 3，所以输出“大于”。\n\n样例 2\n输入\n-4 -4\n输出\n等于\n两个整数都是 -4，二者相等，所以输出“等于”。\n\n样例 3\n输入\n2 9\n输出\n小于\n因为 2 小于 9，所以输出“小于”。",
+          "reference_code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        int a = scanner.nextInt();\n        int b = scanner.nextInt();\n\n        if (a > b) {\n            System.out.println(\"大于\");\n        } else if (a == b) {\n            System.out.println(\"等于\");\n        } else {\n            System.out.println(\"小于\");\n        }\n    }\n}",
+          "explanation": "程序先读取两个整数。使用 if 判断 a 是否大于 b；若不是，再用 else if 判断 a 是否等于 b；前两种情况都不满足时，根据整数大小关系只能是 a 小于 b，因此执行 else 分支。三个分支互斥且覆盖全部可能性。特别要使用 == 判断相等，不能把赋值运算符 = 写在条件中。输入范围在 int 类型可表示范围内，且负数和相等值也能正常处理。"
+        },
+        {
+          "item_id": "q3",
+          "type": "code_text",
+          "language": "java",
+          "maximum_score": 100,
+          "prompt": "读入一个整数 n，根据它的正负性和奇偶性输出分类结果。\n\n分类规则如下：\n1. n 等于 0，输出 `Zero`；\n2. n 小于 0 且为偶数，输出 `Negative Even`；\n3. n 小于 0 且为奇数，输出 `Negative Odd`；\n4. n 大于 0 且为偶数，输出 `Positive Even`；\n5. n 大于 0 且为奇数，输出 `Positive Odd`。\n\n每个输入只输出其中一类结果。Java 中负数除以 2 的余数可能为负，但只要判断 `n % 2 == 0` 是否成立即可判断奇偶。\n\n输入格式\n输入一行，包含一个整数 n。\n\n输出格式\n输出一行分类结果，必须是以下字符串之一：`Zero`、`Negative Even`、`Negative Odd`、`Positive Even`、`Positive Odd`。\n\n约束\n-1000000000 <= n <= 1000000000。输入保证是合法整数。\n\n样例 1\n输入\n0\n输出\nZero\n输入等于 0，因此按照特殊规则输出 `Zero`，不再判断正负或奇偶。\n\n样例 2\n输入\n-7\n输出\nNegative Odd\n-7 小于 0，因此是负数；-7 % 2 不等于 0，因此是奇数，输出 `Negative Odd`。\n\n样例 3\n输入\n12\n输出\nPositive Even\n12 大于 0，因此是正数；12 % 2 等于 0，因此是偶数，输出 `Positive Even`。",
+          "reference_code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        int n = scanner.nextInt();\n\n        if (n == 0) {\n            System.out.println(\"Zero\");\n        } else if (n < 0) {\n            if (n % 2 == 0) {\n                System.out.println(\"Negative Even\");\n            } else {\n                System.out.println(\"Negative Odd\");\n            }\n        } else {\n            if (n % 2 == 0) {\n                System.out.println(\"Positive Even\");\n            } else {\n                System.out.println(\"Positive Odd\");\n            }\n        }\n    }\n}",
+          "explanation": "先判断 n 是否等于 0，保证零被单独分类。若不为零，再用 n < 0 区分负数和正数；在对应分支中使用 n % 2 == 0 判断偶数，否则为奇数。由于 Java 的余数符号可能与被除数相同，但偶数的余数仍然恰好为 0，所以该判断同时适用于正数和负数。五个结果互斥且覆盖所有整数输入。"
+        }
+      ]
+    },
+    {
+      "title": "后续练习：Java 条件与逻辑（三题）",
+      "questions": [
+        {
+          "item_id": "q1",
+          "type": "code_text",
+          "language": "java",
+          "maximum_score": 100,
+          "prompt": "某共享单车平台根据用户信息判断当前是否可以骑行。请读取年龄 age、当前小时 hour、是否佩戴头盔 helmet、是否下雨 raining，并输出审核结果。\n\n判断规则如下：\n1. 如果 age 不在 [12,70] 范围内，或 hour 不在 [0,23] 范围内，或 helmet、raining 不是 0 或 1，输出“输入无效”。\n2. 输入合法后，只有同时满足以下条件才输出“允许骑行”：\n   - 年龄至少为 16 岁；\n   - 已佩戴头盔，即 helmet 为 1；\n   - 当前时间在 6:00（含）到 22:00（不含）之间；\n   - 当前不下雨，或年龄至少为 18 岁。\n3. 输入合法但不满足上述全部条件时，输出“暂不可骑行”。\n\n其中，helmet=1 表示已佩戴头盔，helmet=0 表示未佩戴；raining=1 表示下雨，raining=0 表示不下雨。\n\n输入格式\n一行输入四个整数 age、hour、helmet、raining，分别表示年龄、当前小时、是否佩戴头盔、是否下雨，整数之间用空格分隔。\n\n输出格式\n输出一行审核结果，只能是“输入无效”“允许骑行”或“暂不可骑行”之一。\n\n约束\n12≤age≤70、0≤hour≤23、helmet∈{0,1}、raining∈{0,1}时输入合法；题目保证四个输入均为整数。时间 6:00 满足时间条件，22:00 不满足；年龄 16 岁满足年龄最低条件，年龄 15 岁不满足。实际是否允许骑行还要同时满足其他条件。\n\n样例 1\n输入\n20 6 1 1\n输出\n允许骑行\n年龄 20 合法且至少为 16，已戴头盔，6 在 [6,22) 内；虽然下雨，但年龄至少为 18，因此所有条件满足。\n\n样例 2\n输入\n16 22 1 0\n输出\n暂不可骑行\n输入合法，年龄和头盔条件满足，且不下雨；但 22 不在 [6,22) 内，所以不能骑行。\n\n样例 3\n输入\n71 10 1 0\n输出\n输入无效\n年龄 71 超出允许范围 [12,70]，因此不再进行骑行资格判断，输出输入无效。\n\n样例 4\n输入\n15 10 1 0\n输出\n暂不可骑行\n输入合法、时间合适、已戴头盔且不下雨，但年龄 15 小于 16，因此暂不可骑行。",
+          "reference_code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n\n        int age = scanner.nextInt();\n        int hour = scanner.nextInt();\n        int helmet = scanner.nextInt();\n        int raining = scanner.nextInt();\n\n        boolean valid = age >= 12 && age <= 70\n                && hour >= 0 && hour <= 23\n                && (helmet == 0 || helmet == 1)\n                && (raining == 0 || raining == 1);\n\n        if (!valid) {\n            System.out.println(\"输入无效\");\n        } else {\n            boolean canRide = age >= 16\n                    && helmet == 1\n                    && hour >= 6 && hour < 22\n                    && (raining == 0 || age >= 18);\n\n            if (canRide) {\n                System.out.println(\"允许骑行\");\n            } else {\n                System.out.println(\"暂不可骑行\");\n            }\n        }\n\n        scanner.close();\n    }\n}",
+          "explanation": "先用 valid 保存输入是否合法。年龄需要满足 age>=12 且 age<=70，小时需要满足 hour>=0 且 hour<=23；helmet 和 raining 分别只能是 0 或 1，因此使用 || 表示两个合法取值中的任意一个即可。若 valid 为 false，直接输出“输入无效”。\n\n输入合法后，用 canRide 表示是否允许骑行。表达式中的 && 要求年龄、头盔、时间和天气相关条件全部满足；hour>=6 && hour<22 表示左闭右开区间 [6,22)，所以 6 点可以而 22 点不可以。最后的 (raining==0 || age>=18) 表示不下雨，或者即使下雨年龄也至少为 18 岁。根据 canRide 的真假输出对应结果。所有判断都包含等号边界，且先校验输入再判断资格，能够区分非法输入和合法但不符合骑行条件的情况。"
+        },
+        {
+          "item_id": "q2",
+          "type": "code_text",
+          "language": "java",
+          "maximum_score": 100,
+          "prompt": "某快递公司根据包裹重量收取基础运费。请编写 Java 程序，读入包裹重量，按照以下规则输出应支付的基础运费：\n\n- 重量不超过 1000 克，运费为 5 元；\n- 重量超过 1000 克且不超过 5000 克，运费为 9 元；\n- 重量超过 5000 克，运费为 15 元。\n\n三个区间必须互斥且覆盖所有合法输入。\n\n输入格式\n输入一行，一个整数 w，表示包裹重量，单位为克。\n\n输出格式\n输出一行一个整数，表示应支付的基础运费，单位为元。\n\n约束\n100 <= w <= 10000。输入一定为合法整数。\n\n样例 1\n输入\n1000\n输出\n5\n1000 克不超过 1000 克，属于第一个区间，因此运费为 5 元。\n\n样例 2\n输入\n5000\n输出\n9\n5000 克超过 1000 克但不超过 5000 克，属于第二个区间，因此运费为 9 元。\n\n样例 3\n输入\n5001\n输出\n15\n5001 克超过 5000 克，属于第三个区间，因此运费为 15 元。\n\n样例 4\n输入\n750\n输出\n5\n750 克不超过 1000 克，属于第一个区间，因此运费为 5 元。",
+          "reference_code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        int w = scanner.nextInt();\n\n        int fee;\n        if (w <= 1000) {\n            fee = 5;\n        } else if (w <= 5000) {\n            fee = 9;\n        } else {\n            fee = 15;\n        }\n\n        System.out.println(fee);\n        scanner.close();\n    }\n}",
+          "explanation": "程序先读取包裹重量 w。由于输入保证满足 100 <= w <= 10000，使用 if、else if、else 可以覆盖全部合法情况。先判断 w <= 1000，处理第一个区间；若条件不成立，说明 w > 1000，再判断 w <= 5000，此时对应 1000 < w <= 5000；前两个条件都不成立时，必有 w > 5000，进入 else。w 等于 1000 时输出 5，等于 5000 时输出 9，体现了两个阈值的等号边界。"
+        },
+        {
+          "item_id": "q3",
+          "type": "code_text",
+          "language": "java",
+          "maximum_score": 100,
+          "prompt": "露天电影开始前，工作人员需要判断放映设备是否可以启动。只有同时满足以下条件才可以启动：已有观众预约、电池电量至少为 50%、风力不超过 6 级，并且（当前没有下雨，或者处于紧急放映状态）。否则不能启动。\n\n输入格式\n一行五个整数 reserved battery wind rain emergency，以空格分隔。reserved 表示是否预约，rain 表示是否下雨，emergency 表示是否紧急放映；这三个值中 1 表示是，0 表示否。battery 是电池电量百分比，wind 是风力等级。\n\n输出格式\n符合条件输出“可以启动”，否则输出“不能启动”。\n\n约束\nreserved、rain、emergency 均为 0 或 1；0 ≤ battery ≤ 100；0 ≤ wind ≤ 20。输入均为合法整数。\n\n样例 1\n输入\n1 50 6 0 0\n输出\n可以启动\n电量和风力分别恰好达到边界，已预约且没有下雨。\n\n样例 2\n输入\n1 80 4 1 1\n输出\n可以启动\n虽然下雨，但紧急放映，且其他条件均成立。\n\n样例 3\n输入\n1 80 4 1 0\n输出\n不能启动\n下雨且不是紧急放映，天气条件不成立。\n\n样例 4\n输入\n1 49 4 0 1\n输出\n不能启动\n电量低于 50，即使紧急放映也不能启动。",
+          "reference_code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner scanner = new Scanner(System.in);\n        int reserved = scanner.nextInt();\n        int battery = scanner.nextInt();\n        int wind = scanner.nextInt();\n        int rain = scanner.nextInt();\n        int emergency = scanner.nextInt();\n        boolean canStart = reserved == 1 && battery >= 50 && wind <= 6\n                && (rain == 0 || emergency == 1);\n        System.out.println(canStart ? \"可以启动\" : \"不能启动\");\n    }\n}",
+          "explanation": "预约、电量、风力和天气四项用 && 连接；天气条件为不下雨或紧急放映，两个变量都可能改变结果。电量 50 和风力 6 包含在允许范围内。"
+        }
+      ]
+    }
+  ]
+}

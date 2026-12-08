@@ -1522,6 +1522,18 @@ function Resource({
             <div className="edu-split">
               <Questions content={d.content} />
               <div className="edu-stack">
+                {role === 'teacher' && d.source_materials?.length > 0 && (
+                  <Panel padded className="edu-stack">
+                    <h2>教材依据</h2>
+                    {d.source_materials.map((source: D) => (
+                      <details key={source.resource_version_id}>
+                        <summary>{source.title} · 第 {source.version} 版</summary>
+                        <p className="edu-small edu-muted">{source.locator}</p>
+                        <pre className="edu-content whitespace-pre-wrap">{source.body_text}</pre>
+                      </details>
+                    ))}
+                  </Panel>
+                )}
                 {role === 'teacher' ? (
                   <Panel padded className="edu-stack">
                     <h2>内容检查与发布</h2>

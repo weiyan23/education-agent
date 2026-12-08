@@ -40,6 +40,10 @@ def run(qa):
     resource = "/resources/" + task["result_refs"]["resource_id"]
     candidate = qa.get("teacher_a", resource)
     version = candidate["version"]
+    sources = candidate.get("source_materials", [])
+    qa.check("teacher can read the exact source version", len(sources) == 1
+             and sources[0]["resource_version_id"] == request["source_version_id"]
+             and bool(sources[0]["body_text"]))
     qa.check("candidate has original and revised versions", version["version"] == 2
              and version["forced_review"] and version["provenance"] == "simulated"
              and [old["version"] for old in candidate["candidate_history"]] == [1])
@@ -66,7 +70,8 @@ def run(qa):
     student_view = qa.get("student_a", resource)
     qa.check("student receives public Java question only", student_view["version"]["id"] == version["id"]
              and student_view["content"]["questions"][0]["type"] == "code_text"
-             and "restricted_content" not in student_view and "candidate_history" not in student_view)
+             and "restricted_content" not in student_view and "candidate_history" not in student_view
+             and "source_materials" not in student_view)
     qa.call("another class cannot read published exercise", "student_b", "GET", resource, expected=403)
     qa.completed = True
     qa.save()

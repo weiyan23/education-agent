@@ -157,7 +157,7 @@ async def version_summary(db,v,class_ids=None):
     events=await rows(db,'SELECT DISTINCT ON(usergroup_id) id,usergroup_id,action,event_no,created_at FROM ea.publication_event WHERE resource_version_id=:id ORDER BY usergroup_id,event_no DESC',id=v['id'])
     if class_ids is not None:events=[e for e in events if e['usergroup_id'] in class_ids]
     summary={k:v[k] for k in ['id','resource_id','course_id','version','processing_state','generation_mode','provenance','forced_review','content_hash','policy_version_id']}
-    summary.update(title=v['title'],kind=v['kind'],validation_verdict=next((c['verdict'] for c in checks if c['check_kind']=='deterministic'),None),review_verdict=next((c['verdict'] for c in checks if c['check_kind']=='human_review'),None),publication_action='publish' if any(e['action']=='publish' for e in events) else ('withdraw' if events else None),etag=etag(v['version']))
+    summary.update(title=(v['content'] or {}).get('title') or v['title'],kind=v['kind'],validation_verdict=next((c['verdict'] for c in checks if c['check_kind']=='deterministic'),None),review_verdict=next((c['verdict'] for c in checks if c['check_kind']=='human_review'),None),publication_action='publish' if any(e['action']=='publish' for e in events) else ('withdraw' if events else None),etag=etag(v['version']))
     return clean(summary),clean(checks),clean(events)
 
 
@@ -174,10 +174,20 @@ async def get_resource(db,actor,resource_id):
     if selected is None:fail('SCOPE_DENIED',403,'没有可访问的已发布版本')
     classes=await allowed_class_ids(db,actor,r['course_id'])
     summary,checks,events=await version_summary(db,selected,classes)
-    result={'resource_id':r['id'],'course_id':r['course_id'],'title':r['title'],'kind':r['kind'],'version':summary,'content':selected['content'],'etag':etag(selected['version'])}
+    result={'resource_id':r['id'],'course_id':r['course_id'],'title':summary['title'],'kind':r['kind'],'version':summary,'content':selected['content'],'etag':etag(selected['version'])}
     if actor.role=='teacher':
         await require_course(db,actor,r['course_id'],action='content.read')
         result.update(restricted_content=selected['restricted_content'],checks=checks,publication_events=events,version_history=[(await version_summary(db,v,classes))[0] for v in versions])
+        source_materials=[]
+        for ref in selected['content'].get('source_refs',[]):
+            source=await resource_version(db,actor,ref['resource_version_id'],'content.read')
+            if source['course_id']!=r['course_id'] or source['content_hash']!=ref['content_hash']:
+                fail('SOURCE_MISMATCH',409,'来源资料版本与题目记录不一致')
+            source_materials.append({'resource_id':source['resource_id'],'resource_version_id':source['id'],
+                                     'version':source['version'],'title':source['title'],
+                                     'locator':ref['locator'],'content_hash':source['content_hash'],
+                                     'body_text':source['content'].get('body_text','')})
+        result['source_materials']=source_materials
         if selected['source_manifest'].get('artifact_sha256'):
             result['candidate_history'] = [
                 {'version': v['version'], 'content': v['content'],
