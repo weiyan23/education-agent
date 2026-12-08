@@ -1,0 +1,29 @@
+{
+  "wiki-v1": {
+    "source": "experiments/rsi-fixed-skills-20261204/prepared/groups/G09/selection.json",
+    "limitations": "旧 WikiSkill 对照。",
+    "original_general_sha256": "66a731c8a4e3ab923c0e33653ce033bffab91611a29cf0ba303d1141f6395c59"
+  },
+  "assistant-v1": {
+    "source": "experiments/rsi-fixed-skills-20261204/prepared/groups/G25/selection.json",
+    "limitations": "同批助手版固定技能对照。",
+    "original_general_sha256": "35a16110eb5c1dad02095d11494f8de50a58e9cc275f7a57b42eb0c280831bd1"
+  },
+  "modular-v0": {
+    "source": "experiments/rsi-feedback-control-20261204/prepared/chains/numeric/base-library.json",
+    "limitations": "数值链增补之前的模块化父库。",
+    "original_general_sha256": "7bc482c108126a5ed37e63467056d1f935a173db6b412a674fdbb292b26c3f83"
+  },
+  "numeric-checked-v1": {
+    "source": "experiments/rsi-feedback-control-20261204/run/updates/numeric/checked/repeat-01/candidate-library.json",
+    "limitations": "数值题失败反馈经核实后形成的第 1 次候选。在原小样本中观察到正向结果，尚不能外推至其他专项或证明教学效果。",
+    "original_general_sha256": "7bc482c108126a5ed37e63467056d1f935a173db6b412a674fdbb292b26c3f83",
+    "parent_source": "experiments/rsi-feedback-control-20261204/prepared/chains/numeric/base-library.json"
+  },
+  "hasp-text-v1": {
+    "source": "experiments/rsi-hasp-live-format-20261206/update-run/candidate-library.json",
+    "limitations": "两轮实验均使用此前已接触的同三项任务，合并两轮后旧技能与本候选的原始总分各为 53/60，独立复查仍发现样例错误。通用段作用于各类任务。候选中的“重构样例或修正解释”有歧义，若样例输入不具备指定性质，仅改解释无效。该试用配置仅提供文字指导，不执行自动检查器，需显式选择。",
+    "original_general_sha256": "e2f38803ad92f72b1d2e43d708ede5f559157ab4c56100127959831219b70ce3",
+    "parent_source": "experiments/rsi-hasp-live-format-20261206/update-run/parent-library.json"
+  }
+}

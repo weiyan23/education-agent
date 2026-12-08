@@ -80,7 +80,7 @@ class CachedChatClient:
         self.key,self.model=api_key,model
         self.stage_models=dict(stage_models or {})
         if any(k not in ('extract','summarize','recommend_candidates','recommend_select','recommend_direct',
-                         'generate_question','review_question') or not isinstance(v,str) or not v.strip()
+                         'generate_question','review_question','update_generation_skill') or not isinstance(v,str) or not v.strip()
                for k,v in self.stage_models.items()):
             raise ValueError('Invalid stage model configuration')
         self.cache=Path(cache_dir);self.cache.mkdir(parents=True,exist_ok=True)
@@ -129,7 +129,7 @@ class CachedChatClient:
             except ValueError as exc:raise BusinessValidationError(str(exc)) from None
 
     def _complete_once(self,stage,prompt,attempt,validator=None):
-        recommendation_stages=('recommend_candidates','recommend_select','recommend_direct','generate_question','review_question')
+        recommendation_stages=('recommend_candidates','recommend_select','recommend_direct','generate_question','review_question','update_generation_skill')
         if stage not in ('extract','summarize',*recommendation_stages):raise ValueError('Unknown stage')
         if stage in recommendation_stages and not callable(validator):
             raise ValueError('Recommendation requires a business validator')
