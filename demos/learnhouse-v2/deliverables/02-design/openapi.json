@@ -7998,6 +7998,18 @@
           "etag": {
             "type": "string",
             "description": "服务端强ETag；客户端原样用于If-Match，不解析为数据库version。"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "source_text",
+              "source_pdf",
+              "lesson",
+              "exercise"
+            ]
           }
         },
         "required": [
@@ -8123,6 +8135,47 @@
           "etag"
         ]
       },
+      "SourceMaterialView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resource_version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "locator": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "body_text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_id",
+          "resource_version_id",
+          "version",
+          "title",
+          "locator",
+          "content_hash",
+          "body_text"
+        ],
+        "description": "教师可查看的题目教材依据，正文和标题取自题目引用的教材版本。"
+      },
       "ResourceView": {
         "type": "object",
         "additionalProperties": false,
@@ -8204,6 +8257,75 @@
           "etag": {
             "type": "string",
             "description": "服务端强ETag；客户端原样用于If-Match，不解析为数据库version。"
+          },
+          "publication_events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "usergroup_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "publish",
+                    "withdraw"
+                  ]
+                },
+                "event_no": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "usergroup_id",
+                "action",
+                "event_no",
+                "created_at"
+              ]
+            }
+          },
+          "source_materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceMaterialView"
+            }
+          },
+          "candidate_history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "content": {
+                  "$ref": "#/components/schemas/ResourceContent"
+                },
+                "grading_notes": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "version",
+                "content",
+                "grading_notes"
+              ]
+            }
           }
         },
         "required": [
@@ -8215,7 +8337,7 @@
           "content",
           "etag"
         ],
-        "description": "学生只返回本人获发布范围的当前版本；version_history与checks仅编辑/审核者。restricted_content单独按P12鉴权，不存在时省略字段。"
+        "description": "学生只返回本人获发布范围的当前版本。version_history、checks、publication_events、source_materials 与 candidate_history 仅返回给有课程内容读取权限的教师。没有教材引用时教师的 source_materials 为空数组；学生响应不包含该字段。restricted_content 单独按 P12 鉴权。"
       },
       "CourseCreate": {
         "type": "object",
