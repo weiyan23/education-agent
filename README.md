@@ -2,13 +2,17 @@
 
 本科毕设原型：历史证据 → 知识点画像 → 练习目标推荐 → 出题与检查 → 作答 → 更新。首轮使用Java_5；教师直接指定知识点也可出题。
 
-## LearnHouse 教学闭环 Demo V2
+## LearnHouse 阶段集成 Demo V2.1
 
 新版学生端、教师端和管理后台位于 [`demos/learnhouse-v2`](demos/learnhouse-v2/README.md)，包含固定版本 LearnHouse 社区源码、自有教育业务扩展、数据设计和验收记录。按[本地运行说明](demos/learnhouse-v2/RUN_LOCAL.md)准备独立数据库与依赖后，在该目录运行 `python scripts/local_demo.py start`。
 
-本版已实现真实登录、发布、作答、批阅、复核及成绩统计；V2 教师 Java 出题已通过适配器调用根目录研究入口，包含模型生成、六维审核和最多一次修订，详见[出题交接说明](demos/learnhouse-v2/deliverables/03-demo/research-generation-handoff.md)。以下根目录工作台与 V2 的运行环境和数据不能混用。源码目录不包含密码、API 密钥、运行数据库或原始学生数据。
+V2.1 保留登录、发布、作答、批阅、复核及成绩统计。集成包含教师出题的授权复核、本地画像版本库与研究工作台。开启自动推荐后，生效评分保存学生的成绩证据版本，并由已授权的 worker 使用当前版本执行正式 B 推荐。学生在“学习状态与建议”查看结果。[推荐启用方式](demos/learnhouse-v2/README_task3.md#让生效成绩触发推荐) · [画像模块说明](README_RESEARCH_TWO.md)
 
-## 首次启动
+教师端的 Java 模型出题继续调用仓库根目录的出题入口。新任务默认使用 `numeric-checked-v1`，首稿和最多一次修订使用同一份技能快照。六维审核独立，发布仍由教师复核。 [出题交接说明](demos/learnhouse-v2/deliverables/03-demo/research-generation-handoff.md)
+
+必须保留整个仓库，Demo 会调用根研究模块。两个入口的运行环境和数据不能混用。源码不包含密码、API 密钥或运行数据库；新工作树须自行配置独立环境。当前集成分支为 `integration/demo-v2.1-2026-11-26`；此前 V2 验收记录为历史基线，本轮验证边界以 `06-integration-v21/acceptance.json` 为准。
+
+## 根研究工作台启动（与 LearnHouse Demo 分开）
 
 在仓库根目录运行（当前开发环境为 Python 3.12）：
 
@@ -60,12 +64,12 @@ python serve_workbench.py
 | `app.js`、`router.js` | 注册页面、切换栏目、刷新数据与处理过期页面请求 |
 | `state.js`、`api.js` | 会话状态、学生筛选、HTTP 请求及结果缓存 |
 | `ui.js`、`labels.js` | 公共展示组件、中文标签及状态名称 |
-| `pages/` | 系统方法、实际案例、技能实验、画像、题目与任务六个页面 |
-| `data/skill-results.js` | 已核对的固定实验结果，与页面渲染分开 |
-| `demo-route.js`、`job-poller.js` | 固定案例关联校验、可中止的任务轮询 |
+| `pages/` | 学习空间、推荐、画像证据、候选题与审核、知识关系、笔记、管理任务及实验评测 |
+| `learning-data.js` | 按学生读取结果，过滤无效画像与测试作答，保留实际题目版本 |
+| `job-poller.js` | 可中止的任务轮询 |
 | `index.html`、`style.css` | 页面框架、现有样式与响应式布局 |
 
-`static/package.json` 仅声明 JavaScript 模块类型，方便 Node 离线测试，不含运行依赖。静态资源由 `server.py` 显式列出；新增文件需同步资源清单。固定技能实验数据不代表实时计算结果。
+`static/package.json` 仅声明 JavaScript 模块类型，方便 Node 离线测试，不含运行依赖。静态资源由 `server.py` 显式列出；新增文件需同步资源清单。界面参考同学 Demo 的视觉与栏目，用原生模块实现，不依赖其压缩 React 页面。
 
 ## 当前状态
 
@@ -73,7 +77,9 @@ python serve_workbench.py
 
 目前是小规模、人工复核的原型：没有真实学生使用新题的学习效果证据；模型仍可能误归因；生成题保持`needs_review`及`ready_for_student=false`，不自动交付。新题接收接口已验证，历史回放不等于新题真实反馈。
 
-展示按《目前进展》的讲解顺序组织为“系统方法 → 实际案例 → 技能进化实验”。技能实验页（`/#skills`）为截至 2026-11-05 的固定结果摘要，数值核对自独立实验区 `final-results.json`，同时显示严格字面与允许输入缓冲两种统计口径；该页不是当前技能执行状态，当前用法见下文。
+本地前端使用“知序”学习空间与管理后台，直接读取已有结果。课程资料、智能助教尚未接入，页面显示相应空状态。学习空间与管理后台是本机视图切换。
+
+在管理后台点“实验评测”，或打开 [本机实验评测页](http://127.0.0.1:8765/#experiments)。页面读取仓库同级 `experiments/stage-d-20261118/execution/` 中的评分和题稿归档，展示成对首稿与终稿、四个可展开的案例及技能对照。仅克隆代码时，页面会提示缺少本地归档。
 
 ## 数据与配置
 
@@ -106,19 +112,27 @@ python serve_workbench.py
 
 用浏览器打开 `http://127.0.0.1:8765`。仅监听本机，不是公开网站或多用户认证服务。无需安装前端依赖；后端使用 Python 标准库。
 
-侧栏“实际案例”（`http://127.0.0.1:8765/#demo`）固定展示 `java_u344869639` 的原始作答 → 画像 → 推荐 → 生成题 → 六维审核。使用已有全量画像、student1-recommendation 和 student1-generation-fixed，不发起新任务；加载时核对学生、推荐关联及引用证据。原有栏目仍保留全部记录。该入口依赖本机结果文件，Git 克隆不包含学生数据，缺失时会提示不可用。
+顶部选择学生；画像、历史作答和任务等相关页面可选择参考画像，默认采用证据最多的可用画像，同数量时按路径稳定选择。“推荐记录”按保存的生成时间排列，未知时间置后，支持搜索、状态筛选和逐条选择；详情包含目标、理由、引用作答及按学生和推荐编号关联的题目。历史推荐页不显示画像切换器。笔记仅按学生保存在当前浏览器。
 
-工作台可查看画像及原始证据、生成题与六维审核、Java 验证结果，并通过现有命令行入口预览和启动画像、推荐、出题、作答接收、增量更新及 Java 验证。先预览相同输入，勾选本次确认后再启动；API 请求会计费，Java 执行另需逐份审阅后的批准哈希。仅打开页面或查看记录不调用模型、不执行 Java。
+知识图谱以分组节点呈现公共目录：选择节点突出直接关系，点击连线或右侧关系查看适用场景；虚线箭头为条件先修，实线为关联。支持搜索定位与画布滚动，不提供缩放按钮。分组颜色仅用于导航。学习画像以概览和知识点卡片矩阵展示，支持问题表现、证据不足与暂无观察筛选；卡片上的数字是观察记录数量，不是掌握分数。点击卡片展开侧边详情，再进入原始作答。两页都复用保存结果，不调用模型。
 
-作答接收页可从生成题创建输入草稿，默认 `test_fixture`；真实学生提交才可声明 `student`。草稿保存在 `artifacts/workbench-inputs/`，保存草稿不等于接收，更不等于更新画像。用例仍由调用方准备独立核验的 JSON 文件。Java 使用 `LOCAL_JAVA_TEST_HOME` 或上文的 PyCharm JBR 路径。
+管理后台提供画像、推荐、直接指定目标出题、作答接收和增量更新入口，自动带入当前学生和参考画像。推荐出题使用保存的交接，不混入另一套教师输入。先预览相同输入，勾选确认后才可启动；修改输入需重新预览。API 请求会计费。页面不提供 Java 执行入口，CLI 保留。仅浏览记录不调用模型、不执行 Java。
+
+后台包含管理概览、学生画像、推荐记录、题目管理、作答记录、创建任务与任务中心。概览以当前学生的数据和工作入口为主；题目列表可搜索与筛选状态，审核和历史版本收在详情内。作答记录只展示通过现有隔离规则的真实来源声明记录，可查看代码并带入画像更新。创建任务使用可搜索勾选的知识点列表；任务中心独立展示本次服务会话的执行历史和日志，不再重复显示创建表单。
+
+快捷入口位于推荐记录页（新建推荐）、推荐详情（按此推荐出题）、题目管理（指定目标出题）、最后题目版本详情（录入作答）和画像页（建立/更新画像）。点击只准备表单，不启动任务。表单按后端操作清单标记接入状态；未接入时可查看表单，预览和执行禁用。任务中心可切换本次服务启动以来的任务，查看日志与结果；接收完成后可带入接收记录准备画像更新，测试来源作答不能进入真实画像。
+
+加载时建立一次结果索引，后续读取复用未变化文件的解析数据；修改文件会触发重新校验。新增文件通过“刷新数据”重新发现。浏览器合并同一结果的并发读取，切回已读学生复用内存缓存；刷新清空缓存，旧请求不会回填。缓存只在进程/页面内存中，不额外落盘保存学生数据。
+
+管理员可从生成题创建输入草稿，默认 `test_fixture`；真实学生提交才可声明 `student`，该声明不构成身份认证。草稿保存在 `artifacts/workbench-inputs/`，保存草稿后需显式接收，再单独发起增量更新。候选题只可预览，不自动成为已安排练习；作答按题目版本绑定统计。
 
 本地服务串行启动任务，新结果进入 `runs/workbench-<任务编号>/`。页面任务列表为当前服务会话状态，重启后仍可读取已保存产物；恢复旧任务仍使用原 CLI 和原输入，页面不自动续跑。页面不提供自动发布、自动运行生成代码、自动创建用例或修改旧推断。不要在任务进行中关闭本地服务。运行结束后点击“刷新数据”读取新增结果。
 
-验证说明：本地服务、数据请求、案例校验与任务轮询有离线测试。前端整理后使用本地 Chromium 对照了六个页面的桌面/窄屏截图、案例五步内容，并用拦截的假响应检查预览、确认和输入变更流程；没有触发真实模型或 Java 任务。这不代表付费执行或真实学生使用验收。
+验证说明：本地服务测试使用假执行器；前端离线测试覆盖学生隔离、版本、请求与轮询。浏览器核对真实保存结果，任务写入使用拦截响应验证，不触发模型或 Java。这不代表付费执行或真实学生使用验收。
 
 ```powershell
 python -m unittest discover -s tests -p test_workbench.py
-node --test tests/test_job_poller.cjs tests/test_demo_route.cjs tests/test_frontend.cjs
+node --test tests/test_job_poller.cjs tests/test_learning_data.cjs tests/test_frontend.cjs
 ```
 
 ### Java_5全量入库与画像
@@ -232,6 +246,25 @@ python verify_submission.py --submission-run runs/某接收任务 --cases cases.
 
 模型读取相关公开题面、收到的作答记录、已有模型观察及精简运行结果；不据此自动更新画像。生成不等于已交付，未收到作答不等于未做。推荐到出题继承同一快照，不另换清单；未提供清单时预览会明确显示。
 
+## 离线评测
+
+`evaluate_saved.py` 读取保存的案例和核对记录。从 `education-agent` 目录运行以下命令。报告目录须为新目录。
+
+```powershell
+python -B evaluate_saved.py prepare --cases ../outputs/evaluation-stage-b-20261118/cases.json --case G02 --view G02-review-v2 --output G02-review-packet.json
+python -B evaluate_saved.py report --cases ../outputs/evaluation-stage-b-20261118/cases.json --references ../outputs/evaluation-stage-b-20261118/references.json --findings ../outputs/evaluation-stage-c-20261118/G02-findings.json --source-root .. --output-dir G02-report
+```
+
+`prepare` 输出所选视图、可阅材料和案例包指纹。`report` 校验文件出处、题目版本及发现引用，并生成 `evaluation.json` 和 `evaluation.md`。对其他案例可参考 G02 示例填写 `set_id`、`case_id`、`view_ids`、`assessment_source` 和 `findings`。每条发现填写 `finding_id`、`view_id`、`material_id`、材料内的 JSON Pointer `location`、`verdict` 和 `basis`。可照抄任务包的 `cases_sha256` 以绑定所评案例版本。修订及审核对照可选，用发现 ID 引用前后证据。
+
+语义判断来自填写的核对记录。报告和评阅包可能含本地学生材料或其来源，应留在本地研究目录。
+
+阶段 D 的成对评分使用已保存的盲评结论和样例复算记录。从本仓库目录执行以下命令，标准输出为 JSON，含逐题分数、可比分母、百分点差和相对变化。主分按已核项有无确定缺陷计 0 或 100，样例答案与覆盖情况各计一个诊断分。
+
+```powershell
+python -B evaluate_saved.py score --execution ../experiments/stage-d-20261118/execution
+```
+
 ## 恢复与验证
 
 `--status/--trace --output <任务>`只读；`--resume`必须沿用原输入、模型、实现和预算。SQLite是权威状态，trace.json可能落后。已成功步骤复用，收到的响应本地重放，结果未知不自动重发；同一步最多两次尝试，恢复不重置限额。详见[恢复与排查](docs/reliable-runs.md)。
@@ -254,3 +287,78 @@ python -m unittest discover -s tests
 ## 分享与许可
 
 仓库只包含代码、配置模板、测试和说明；不包含密钥、原始学生数据、模型响应、检查点和运行日志。代码可见不等于已授予任意再分发许可：自有部分暂未选定开源许可证；第三方提示词的 MIT 声明保留于 `profiling/LICENSE`，适用范围见 [复用登记](docs/reference-code.md)。
+
+## 任务三 · 基于动态画像的自适应推荐
+
+### V2.1 阶段边界
+
+默认 Demo 显示课程规则建议。配置可信产物目录且存在有效研究画像后，学生仍可按本人版本手动登记任务。此外可用 `--follow-grades` 处理新生效成绩，无需学生再次登记。学生可以查看、取消本人任务或在符合条件时恢复已封存结果。[推荐任务说明](demos/learnhouse-v2/README_task3.md)
+
+推荐练习资格已纳入普通作答、有效补交/订正授权和可继续草稿；返回 `start_option` 指定本次可用的授权。截止时间、配额、撤权和提交仍由服务端/数据库再次验证。已有无效草稿会被当前开始作答接口复用，推荐映射因此不会把它作为可作答练习返回；修复旧草稿或转换授权不属于本轮范围。
+
+下表保留原推荐分支的实现及历史验收记录；不能视为 V2.1 合并版本已经重新完成数据库、浏览器和真实模型验收。V2.1 离线回归命令见下文，最终集成验收另行记录。
+
+### 实现与验收状态
+
+| 步骤 | 当前实现 | 验收状态 |
+| --- | --- | --- |
+| 1. 适配器基线 | 合并仓库内可定位四个研究 CLI | 隔离样例的真实子进程预览通过 |
+| 2. 画像输入 | 校验机构、课程、学生、完整画像、版本和快照哈希 | 合成输入通过；日常 Demo 的完整研究画像仍需画像组提供 |
+| 3. 知识目标映射 | 只返回当前学生可访问且仍可作答的已发布练习 | 本机真实登录映射检查通过 |
+| 4. 结果导入 | 同一事务保存决策、理由、业务证据与资源关联；重复导入返回同一回执，失败回滚。研究内容四通过 `recommendation.imported.B.v1` 取得版本关联 | 本机临时 PostgreSQL 隔离验收通过，使用合成回答和测试身份；真实登录的映射失效检查亦已通过 |
+| 5. 学生端与共享前端 | 展示 B 理由、知识目标、画像版本、来源和当前允许展示的引用摘要；打开与开始作答前复核版本化入口 | React DOM 模拟通过正常点击、撤回、无资源、证据不足和画像失效五种场景；真实浏览器待验收 |
+
+
+
+### 最终文件清单
+| 仓库相对路径 | 职责 |
+| --- | --- |
+| [demos/learnhouse-v2/integration/research_adapter.py](demos/learnhouse-v2/integration/research_adapter.py) | 定位合并仓库的研究 CLI 和解释器 |
+| [demos/learnhouse-v2/integration/recommendation_input.py](demos/learnhouse-v2/integration/recommendation_input.py) | 冻结画像快照，核对版本及 B 报告上下文 |
+| [demos/learnhouse-v2/integration/tests/test_recommendation_input.py](demos/learnhouse-v2/integration/tests/test_recommendation_input.py) | 画像接收、拒绝、哈希与目标查询测试 |
+| [demos/learnhouse-v2/integration/tests/test_recommendation_availability.py](demos/learnhouse-v2/integration/tests/test_recommendation_availability.py) | V2.1 作答授权、草稿续写和推荐执行门禁离线回归 |
+| [demos/learnhouse-v2/integration/recommendation_artifact.py](demos/learnhouse-v2/integration/recommendation_artifact.py) | 读取可信适配器产物并复核报告哈希 |
+| [demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/recommendation_mapping.py](demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/recommendation_mapping.py) | 按知识目标、发布版本、作业和学生权限匹配练习 |
+| [demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/recommendation_import.py](demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/recommendation_import.py) | 自动执行可用性门禁、既有任务事务导入、历史交接和失效复核 |
+| [demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/business.py](demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/business.py) | 按当前画像读取课程规则建议 |
+| [demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/business_routes.py](demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/business_routes.py) | 提供映射、导入、列表与版本化访问接口 |
+| [demos/learnhouse-v2/scripts/run_v2_api.py](demos/learnhouse-v2/scripts/run_v2_api.py) | 启动业务 API 并加载研究校验模块 |
+| [demos/learnhouse-v2/scripts/test_v2_demo.py](demos/learnhouse-v2/scripts/test_v2_demo.py) | 在教学业务流程中验证练习映射 |
+| [demos/learnhouse-v2/scripts/check_recommendation_mapping.py](demos/learnhouse-v2/scripts/check_recommendation_mapping.py) | 真实学生会话下验证映射、权限与版本 |
+| [demos/learnhouse-v2/scripts/check_recommendation_invalidation.py](demos/learnhouse-v2/scripts/check_recommendation_invalidation.py) | 验证改分、班级撤权和资源撤回后的旧入口 |
+| [demos/learnhouse-v2/scripts/check_recommendation_import.py](demos/learnhouse-v2/scripts/check_recommendation_import.py) | 在临时 PostgreSQL 中验收正式 B 导入 |
+| [demos/learnhouse-v2/integration/tests/recommendation_import/seed.sql](demos/learnhouse-v2/integration/tests/recommendation_import/seed.sql) | 隔离验收专用合成数据，由脚本加载 |
+| [demos/learnhouse-v2/upstream/learnhouse/apps/web/components/education/EducationApp.tsx](demos/learnhouse-v2/upstream/learnhouse/apps/web/components/education/EducationApp.tsx) | 显示推荐理由、画像版本、获准证据摘要与练习入口 |
+| [demos/learnhouse-v2/upstream/learnhouse/apps/web/components/education/api.ts](demos/learnhouse-v2/upstream/learnhouse/apps/web/components/education/api.ts) | 共享接口客户端、来源标签与失效提示 |
+#### 0. V2.1 离线回归
+
+以下命令均从仓库根目录运行。只用标准库和临时替身，不连接数据库、不调用模型、不执行学生代码：
+
+```bash
+python3.10 -B -m unittest discover -s demos/learnhouse-v2/integration/tests -p 'test_recommendation_*.py' -v
+```
+
+覆盖画像输入、作答窗口与授权配额、默认配置拒绝新任务、已有任务回执和配置后的 worker 生命周期。包含临时 PostgreSQL 的复测依赖见 [推荐任务说明](demos/learnhouse-v2/README_task3.md)。
+
+#### 1. 验证练习映射与失效
+
+在已运行的合成 Demo 上执行。第一条为只读检查；出现 `SKIP` 表示缺少匹配练习。第二条会创建本次测试作业与成绩、临时调整测试学生的班级资格并撤回测试资源。
+
+```bash
+python3 -B demos/learnhouse-v2/scripts/check_recommendation_mapping.py
+python3 -B demos/learnhouse-v2/scripts/check_recommendation_invalidation.py
+```
+
+通过时两条命令均输出 `OK`。在第二条命令打印的 `.runtime/invalidation-*.json` 中核对 `completed: true`、`failed: 0`。旧映射入口在画像更新、班级撤权和资源撤回后应分别返回 409、403、404。
+
+#### 2. 验证正式 B 导入
+
+```bash
+uv run --no-project --isolated --python 3.12 \
+  --with pgserver==0.1.4 --with 'psycopg[binary]==3.3.9' \
+  --with sqlalchemy==2.0.58 --with sqlmodel==0.0.50 --with jsonschema \
+  --with fastapi==0.141.1 --with httpx==0.28.1 \
+  python -B demos/learnhouse-v2/scripts/check_recommendation_import.py
+```
+
+末行应显示“OK 正式 B 导入与失效的隔离验收通过”。V2.1 中脚本先断言公共任务注册接口返回 503，再仅在它自建的临时数据库内创建导入测试任务；该数据准备不提供给普通用户，也不能作为生产调度实现。脚本创建临时数据库，覆盖报告篡改、事务回滚、重复导入、版本替换、撤权及历史保留。日常 Demo 的学生账号不会因此获得测试推荐。

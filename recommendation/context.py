@@ -1,15 +1,18 @@
 """Evidence and relation interfaces, without KT, ranking or implicit selection."""
 from collections import Counter, defaultdict
 from copy import deepcopy
+from math import isfinite
 from profiling.evidence import validate_learning_evidence
 from profiling.java_execution import execution_model_input
 from .history import usage_context
+
+GRADE_PROFILE_KIND = 'effective_grade_observations'
 
 
 def _text(value):
     return isinstance(value, str) and bool(value.strip())
 
-
+#检验一组id是否合法
 def _ids(values, name, *, allowed=None, nonempty=False):
     if not isinstance(values, (list, tuple)) or any(not _text(v) for v in values):
         raise ValueError(f'{name} must be a list of nonempty strings')
@@ -19,7 +22,8 @@ def _ids(values, name, *, allowed=None, nonempty=False):
         raise ValueError(f'{name} contains IDs outside the allowed scope')
     return list(values)
 
-
+#校验知识点图谱配置，构建前置依赖有向图
+#返回知识点ID与定义的映射字典
 def _catalog(catalog):
     if not isinstance(catalog, dict) or not _text(catalog.get('version')):
         raise ValueError('Catalog version is required')
@@ -59,6 +63,7 @@ def _catalog(catalog):
             seen_edges.add(key)
     active, done = set(), set()
 
+    #有向图判断是否有环
     def visit(k):
         if k in active:
             raise ValueError('Prerequisite cycle')
@@ -74,7 +79,12 @@ def _catalog(catalog):
         visit(k)
     return concepts
 
-
+#校验，规整单个学生的学习观测记录；核对学生身份，知识点合法性，评价状态，去重观测。
+#把答题证据，模型评价摘要做一致性校验，最后输出结构化分组数据，给诊断和推荐模块使用。
+#evidence：答题原始证据
+#groups：按concept_id分组的观测记录
+#safe_summaries：校验后的总评价
+#source：来源信息
 def _profile(profile, student_id, concepts):
     """Validate all supplied records before exposing any personal context."""
     if profile is None:
@@ -87,6 +97,8 @@ def _profile(profile, student_id, concepts):
     if not isinstance(original_concepts, dict) or any(
             k not in concepts or concepts[k] != v for k, v in original_concepts.items()):
         raise ValueError('Profile concept definitions require explicit migration')
+    if profile.get('profile_kind') == GRADE_PROFILE_KIND:
+        return _grade_observations(profile, student_id, original_concepts)
     rows, observations, summaries = (profile.get(k) for k in ('evidence', 'observations', 'summaries'))
     if not isinstance(rows, list) or not isinstance(observations, list) or not isinstance(summaries, dict):
         raise ValueError('Missing structured profile evidence')
@@ -151,6 +163,59 @@ def _profile(profile, student_id, concepts):
     return evidence, groups, safe_summaries, source
 
 
+def _grade_item_scores(rows):
+    if not isinstance(rows, list):
+        raise ValueError('Invalid grade item scores')
+    identifiers = set()
+    result = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('Invalid grade item scores')
+        item_id = row.get('item_id')
+        score, maximum = row.get('score'), row.get('maximum_score')
+        count = row.get('knowledge_point_count')
+        if (not _text(item_id) or item_id in identifiers or type(count) is not int or count < 1
+                or any(type(n) not in (int, float) or not isfinite(n) for n in (score, maximum))
+                or not 0 <= score <= maximum or maximum == 0):
+            raise ValueError('Invalid grade item scores')
+        identifiers.add(item_id)
+        result.append({'item_id': item_id, 'score': score, 'maximum_score': maximum,
+                       'knowledge_point_count': count})
+    return result
+
+
+def _grade_observations(profile, student_id, concepts):
+    """Describe recorded assessments without inferring concept mastery."""
+    rows = profile.get('evidence')
+    if not isinstance(rows, list) or not rows:
+        raise ValueError('Effective grade evidence is required')
+    evidence, groups = {}, defaultdict(list)
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('Invalid effective grade evidence')
+        record_id, concept_id = row.get('record_id'), row.get('concept_id')
+        score, maximum = row.get('score'), row.get('maximum_score')
+        if (not _text(record_id) or record_id in evidence or not _text(concept_id) or concept_id not in concepts
+                or row.get('student_id') != student_id or not _text(row.get('grade_revision_id'))
+                or not _text(row.get('problem_id'))
+                or row.get('judgment_source') not in ('rule', 'teacher')
+                or any(type(n) not in (int, float) or not isfinite(n) for n in (score, maximum))
+                or not 0 <= score <= maximum or maximum == 0):
+            raise ValueError('Invalid effective grade evidence')
+        evidence[record_id] = {key: row[key] for key in (
+            'record_id', 'student_id', 'concept_id', 'problem_id', 'score', 'maximum_score', 'grade_revision_id', 'judgment_source',
+        )}
+        item_scores = _grade_item_scores(row.get('item_scores', []))
+        description = f'关联作业总分 {score} / {maximum}；本知识点未独立判定掌握状态。'
+        if item_scores:
+            evidence[record_id]['item_scores'] = item_scores
+            description = '该知识点有关联的逐题评分记录；共同考查题目的分数归属于整道题。'
+        groups[concept_id].append({'concept_id': concept_id, 'evidence_id': record_id, 'student_id': student_id,
+                                   'kind': 'effective_grade', 'status': 'Unknown', 'description': description})
+    return evidence, groups, {}, {'profile_kind': GRADE_PROFILE_KIND, 'status': 'completed',
+                                  'observed_concept_ids': sorted(groups)}
+
+#从catalog里筛选出相关的前置依赖关系，关联关系以及对应来源信息
 def _relations(catalog, wanted, allowed):
     prerequisites = []
     for e in catalog.get('prerequisites', []):
@@ -177,10 +242,12 @@ def prepare_context(catalog, *, student_id, allowed_concept_ids, goal_concept_id
         raise ValueError('Requirements must be a list of nonempty strings')
     evidence, groups, summaries, source = _profile(profile, student_id, concepts)
     states = {}
+    grade_profile = source and source.get('profile_kind') == GRADE_PROFILE_KIND
     for k in allowed:
         items = groups.get(k, [])
+        observed_status = 'effective_grades_available' if grade_profile else 'model_inferences_available'
         states[k] = {'definition': concepts[k],
-                     'evidence_status': 'model_inferences_available' if items else 'no_observation',
+                     'evidence_status': observed_status if items else 'no_observation',
                      'counts': dict(Counter(o['status'] for o in items)),
                      'observations': deepcopy(items), 'summary': deepcopy(summaries.get(k))}
     ids = {o['evidence_id'] for v in states.values() for o in v['observations']}
@@ -196,6 +263,10 @@ def prepare_context(catalog, *, student_id, allowed_concept_ids, goal_concept_id
                         '没有观察不表示不会；关系不自动传播状态，draft先修不强制拦截。',
                         '仅准备接口上下文，未自动推荐；没有使用时间信息估计遗忘。'],
     }
+    if grade_profile:
+        context['limitations'][0] = '成绩是关联作业的实际总分；不能据此判定单个知识点的掌握状态。'
+        if any(row.get('item_scores') for row in context['evidence']):
+            context['limitations'][0] = '逐题得分与作业总分均为已生效评分。多知识点题目的分数只归属于整道题，不能拆成各知识点的分数。'
     if usage_history is not None:
         context['question_usage']=usage_context(usage_history,student_id,allowed,evidence,groups)
         context['limitations'].append('使用记录仅覆盖显式清单；生成不表示已交付，无收到作答不证明学生未做；运行结果不自动更新画像。')

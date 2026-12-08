@@ -12,6 +12,9 @@ SCRIPTS = {
     'submit': 'submit_answer.py',
     'verify_reference': 'verify_java.py',
     'verify_student': 'verify_submission.py',
+    'reconstruct': 'reconstruct_profile.py',
+    'sequence': 'run_sequence.py',
+    'profile_store': 'manage_profile_store.py',
 }
 FIELDS = {
     'profile': 'records concepts student verification_run limit max_calls',
@@ -21,12 +24,15 @@ FIELDS = {
     'submit': 'generation_run submission',
     'verify_reference': 'generation_run cases approve_sha256',
     'verify_student': 'records submission_run record_id cases approve_sha256',
+    'reconstruct': 'base_profile catalog course_id correction_event revoke_record_id reason operator_id max_calls',
+    'sequence': 'sequence_file catalog',
+    'profile_store': 'course student catalog event_file action reason operator_id',
 }
 ARRAYS = {'scope', 'targets', 'goals', 'requirement', 'verification_run'}
 PATHS = {
     'records', 'concepts', 'catalog', 'profile', 'usage_history',
     'recommendation_run', 'base_profile', 'submission_run', 'generation_run',
-    'submission', 'cases', 'verification_run',
+    'submission', 'cases', 'verification_run', 'sequence_file', 'correction_event', 'event_file',
 }
 
 
@@ -138,6 +144,8 @@ def build_command(artifacts, data, job_id):
         args.extend(['--approve-sha256', approval])
     output = artifacts.root / 'runs' / ('workbench-' + job_id)
     args.extend(['--output', str(output)])
-    if mode != 'preview':
+    if mode == 'preview' and op == 'profile_store':
+        args.append('--preview')
+    elif mode != 'preview':
         args.append('--save' if mode == 'save' else '--execute')
     return args, output.relative_to(artifacts.root).as_posix()

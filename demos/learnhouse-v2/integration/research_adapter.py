@@ -16,12 +16,20 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import sys
 from typing import Callable, Mapping, Optional
 
 
 BASE = Path(__file__).resolve().parents[1]
 REPOSITORY = BASE / "upstream" / "education-agent"
+
+# 兼容研究代码位于仓库根目录的项目结构。
+if not REPOSITORY.is_dir() and BASE.parent.name == "demos":
+    REPOSITORY = BASE.parent.parent
+
 INTERPRETER = Path("/usr/bin/python3.10")
+if not INTERPRETER.is_file():
+    INTERPRETER = Path(sys.executable)
 SCRIPTS = {"generate": "generate_question.py", "profile": "run_profile.py",
            "update": "update_profile.py", "recommend": "run_recommendation.py"}
 LIMITS = {"generate": 8, "profile": 12, "update": 12, "recommend": 2}
@@ -203,8 +211,12 @@ class ResearchAdapter:
                  and job.epoch >= 0 and job.expected_version >= 0, "INVALID_CONTEXT_VERSION")
         _require(operation in principal.operations and snapshot.student_id in principal.subject_ids,
                  "OUTSIDE_TRUSTED_SCOPE")
-        _require(snapshot.source_kind in ("real_student", "historical_student", "test_fixture"),
+        _require(snapshot.source_kind in ("real_student", "historical_student", "test_fixture", "demo_grade"),
                  "INVALID_SOURCE_KIND")
+        if snapshot.source_kind == "demo_grade":
+            from recommendation.context import GRADE_PROFILE_KIND
+            _require(operation == "recommend" and isinstance(snapshot.profile, dict)
+                     and snapshot.profile.get('profile_kind') == GRADE_PROFILE_KIND, "INVALID_SOURCE_KIND")
         for values in (snapshot.allowed_concept_ids, snapshot.target_concept_ids, snapshot.goal_concept_ids):
             _require(isinstance(values, tuple) and len(set(values)) == len(values), "INVALID_CONCEPT_IDS")
             for value in values:

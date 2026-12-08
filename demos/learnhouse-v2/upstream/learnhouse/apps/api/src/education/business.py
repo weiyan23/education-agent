@@ -60,6 +60,18 @@ def policy_rules(policy):
     return {'allowed_generation_modes':['rule_template'],'required_checks':['schema','source_ready','scope','answer_consistency','rubric_bounds','boolean_truth_table'],'require_human_review':True,'allow_rule_auto_publish':False,'maximum_task_budget':0,'maximum_task_attempts':1,'allow_review':False}
 
 
+# 在同一组织策略锁内核对课程规则、上级规则及指定版本。
+async def current_policy(db,actor,course_id,policy_id=None):
+    # Use the same organization policy lock as policy administration. Existing
+    # attempts and their grading paths never call this: their rules stay frozen.
+    await execute(db,'SELECT pg_advisory_xact_lock(hashtextextended(:key,0))',key='policy:'+str(actor.org_id))
+    p=must(await one(db,"SELECT * FROM ea.policy_version WHERE org_id=:org AND course_id=:course AND policy_type='course' ORDER BY version DESC,created_at DESC LIMIT 1",org=actor.org_id,course=course_id))
+    if policy_id is not None and str(p['id'])!=str(policy_id):fail('POLICY_VERSION_CONFLICT',409,'请刷新并使用当前课程策略；历史作答仍使用原冻结策略')
+    global_policy=must(await one(db,"SELECT id FROM ea.policy_version WHERE org_id=:org AND course_id IS NULL AND policy_type='global' ORDER BY version DESC,created_at DESC LIMIT 1",org=actor.org_id))
+    if p['parent_policy_id']!=global_policy['id']:fail('POLICY_PARENT_STALE',409,'全局策略已更新，请先追加与当前全局规则对齐的课程策略；历史作答不受影响')
+    return policy_rules(p)
+
+
 async def rows(db, sql, **values):
     result = await db.execute(text(sql),values)
     return [dict(r) for r in result.mappings().all()]
@@ -145,7 +157,7 @@ async def version_summary(db,v,class_ids=None):
     events=await rows(db,'SELECT DISTINCT ON(usergroup_id) id,usergroup_id,action,event_no,created_at FROM ea.publication_event WHERE resource_version_id=:id ORDER BY usergroup_id,event_no DESC',id=v['id'])
     if class_ids is not None:events=[e for e in events if e['usergroup_id'] in class_ids]
     summary={k:v[k] for k in ['id','resource_id','course_id','version','processing_state','generation_mode','provenance','forced_review','content_hash','policy_version_id']}
-    summary.update(title=v['title'],kind=v['kind'],validation_verdict=next((c['verdict'] for c in checks if c['check_kind']=='deterministic'),None),review_verdict=next((c['verdict'] for c in checks if c['check_kind']=='human_review'),None),publication_action='publish' if any(e['action']=='publish' for e in events) else ('withdraw' if events else None),etag=etag(v['version']))
+    summary.update(title=(v['content'] or {}).get('title') or v['title'],kind=v['kind'],validation_verdict=next((c['verdict'] for c in checks if c['check_kind']=='deterministic'),None),review_verdict=next((c['verdict'] for c in checks if c['check_kind']=='human_review'),None),publication_action='publish' if any(e['action']=='publish' for e in events) else ('withdraw' if events else None),etag=etag(v['version']))
     return clean(summary),clean(checks),clean(events)
 
 
@@ -162,10 +174,21 @@ async def get_resource(db,actor,resource_id):
     if selected is None:fail('SCOPE_DENIED',403,'没有可访问的已发布版本')
     classes=await allowed_class_ids(db,actor,r['course_id'])
     summary,checks,events=await version_summary(db,selected,classes)
-    result={'resource_id':r['id'],'course_id':r['course_id'],'title':r['title'],'kind':r['kind'],'version':summary,'content':selected['content'],'etag':etag(selected['version'])}
+    result={'resource_id':r['id'],'course_id':r['course_id'],'title':summary['title'],'kind':r['kind'],'version':summary,'content':selected['content'],'etag':etag(selected['version'])}
     if actor.role=='teacher':
         await require_course(db,actor,r['course_id'],action='content.read')
         result.update(restricted_content=selected['restricted_content'],checks=checks,publication_events=events,version_history=[(await version_summary(db,v,classes))[0] for v in versions])
+        source_materials=[]
+        for ref in selected['content'].get('source_refs',[]):
+            source=await resource_version(db,actor,ref['resource_version_id'],'content.read')
+            if source['course_id']!=r['course_id'] or source['content_hash']!=ref['content_hash']:
+                fail('SOURCE_MISMATCH',409,'来源资料版本与题目记录不一致')
+            source_content=source['content'] or {}
+            source_materials.append({'resource_id':source['resource_id'],'resource_version_id':source['id'],
+                                     'version':source['version'],'title':source_content.get('title') or source['title'],
+                                     'locator':ref['locator'],'content_hash':source['content_hash'],
+                                     'body_text':source_content.get('body_text','')})
+        result['source_materials']=source_materials
         if selected['source_manifest'].get('artifact_sha256'):
             result['candidate_history'] = [
                 {'version': v['version'], 'content': v['content'],
@@ -335,15 +358,29 @@ async def learning_state(db,actor,course_id,student_id):
             if exc.status_code!=403:raise
             access='restricted'
     for item in evidence:
-        summary=item['summary'];item['summary_text']='有效成绩 '+str(summary.get('score','—'))+' / '+str(summary.get('maximum_score','—'))+'；知识掌握状态未知'
-        item['content_access']=access
+        summary = item['summary']
+        text = f"作业总分 {summary.get('score', '—')} / {summary.get('maximum_score', '—')}"
+        if access == 'allowed' and summary.get('item_scores'):
+            items = []
+            for score in summary['item_scores']:
+                shared = '（多知识点共同考查）' if score['knowledge_point_count'] > 1 else ''
+                items.append(f"{score['item_id']} {score['score']} / {score['maximum_score']}{shared}")
+            text += '，关联题目 ' + '、'.join(items)
+        elif access != 'allowed':
+            item['summary'] = {key: value for key, value in summary.items() if key != 'item_scores'}
+        item['summary_text'] = text
+        item['content_access'] = access
     stats=await rows(db,'SELECT g.id, e.score,e.maximum_score,e.source FROM ea.grade_revision g JOIN ea.evaluation e ON e.id=g.evaluation_id WHERE g.org_id=:org AND g.course_id=:course AND g.student_id=:student AND NOT EXISTS (SELECT 1 FROM ea.grade_revision next WHERE next.supersedes_id=g.id)',org=actor.org_id,course=course_id,student=student_id)
     return clean({'course_id':course_id,'student_id':student_id,'profile_version_id':p['id'] if p else None,'version':p['version'] if p else 0,'method_kind':'rule_statistics' if p else None,'capability_status':'not_connected','runtime_capability_status':'unconfigured','update_status':'ready' if p else 'not_started','states':p['states'] if p else {},'research_fields':{},'evidence':evidence,'statistics':{'effective_results':len(stats),'score_sum':sum(float(s['score']) for s in stats),'maximum_sum':sum(float(s['maximum_score']) for s in stats),'description':'有效成绩的确定性统计，不是知识掌握概率'},'research_status':'stale' if p and p['trigger_type']=='grade_corrected' else 'not_connected','etag':etag(p['version'] if p else 0),'trigger_type':p['trigger_type'] if p else None,'trigger_event_key':p['trigger_event_key'] if p else None,'trigger_grade_id':p['trigger_grade_id'] if p else None})
 
 
 async def recommendations(db,actor,course_id,student_id):
-    await learning_state(db,actor,course_id,student_id)
-    r=await one(db,'SELECT * FROM ea.recommendation_version WHERE org_id=:org AND course_id=:course AND student_id=:student ORDER BY created_at DESC LIMIT 1',org=actor.org_id,course=course_id,student=student_id)
+    state=await learning_state(db,actor,course_id,student_id)
+    r=await one(db,"""SELECT * FROM ea.recommendation_version
+        WHERE org_id=:org AND course_id=:course AND student_id=:student
+        AND profile_version_id=:profile AND method_version='course-deadline-rule-v1'
+        ORDER BY created_at DESC LIMIT 1""",org=actor.org_id,course=course_id,
+        student=student_id,profile=state['profile_version_id'])
     items=[]
     if r:
         for item in await rows(db,'SELECT i.*,b.assignment_id,a.title FROM ea.recommendation_item i LEFT JOIN ea.assignment_binding b ON b.id=i.binding_id LEFT JOIN public.assignment a ON a.id=b.assignment_id WHERE recommendation_version_id=:id ORDER BY rank',id=r['id']):
@@ -353,7 +390,30 @@ async def recommendations(db,actor,course_id,student_id):
                 current=await one(db,'SELECT action FROM ea.publication_event WHERE resource_version_id=:v AND usergroup_id=:g ORDER BY event_no DESC LIMIT 1',v=b['resource_version_id'],g=b['usergroup_id'])
                 if not current or current['action']!='publish':continue
             items.append(item)
-    return clean({'id':r['id'] if r else None,'course_id':course_id,'student_id':student_id,'profile_version_id':r['profile_version_id'] if r else None,'method_version':r['method_version'] if r else None,'strategy':'course_rule' if r else 'none','state':'ready' if items else 'no_content','reason':r['reason'] if r else '完成一次作答并形成有效成绩后生成下一步课程任务建议','items':items,'etag':etag(str(r['id']) if r else '0')})
+    return clean({'id':r['id'] if r else None,'course_id':course_id,'student_id':student_id,'profile_version_id':state['profile_version_id'],'method_version':r['method_version'] if r else None,'strategy':'course_rule' if r else 'none','state':'ready' if items else 'no_content','reason':r['reason'] if r else '完成一次作答并形成有效成绩后生成下一步课程任务建议','items':items,'etag':etag(str(r['id']) if r else '0')})
+
+
+def item_scores_by_point(questions, details):
+    """Index effective item scores by the question's original knowledge-point tags."""
+    scores = details.get('item_scores', []) if isinstance(details, dict) else []
+    if not isinstance(scores, list):
+        return {}
+    by_item = {row['item_id']: row.get('score') for row in scores
+               if isinstance(row, dict) and isinstance(row.get('item_id'), str)}
+    grouped = {}
+    for question in questions:
+        item_id = question.get('item_id')
+        score = by_item.get(item_id)
+        maximum = question.get('maximum_score')
+        if (type(score) not in (int, float) or type(maximum) not in (int, float)
+                or not 0 <= score <= maximum or maximum <= 0):
+            continue
+        points = list(dict.fromkeys(question.get('knowledge_point_ids', [])))
+        item = {'item_id': item_id, 'score': score, 'maximum_score': maximum,
+                'knowledge_point_count': len(points)}
+        for point in points:
+            grouped.setdefault(point, []).append(item)
+    return grouped
 
 
 async def project_grade(db,actor,submission,grade):
@@ -361,14 +421,26 @@ async def project_grade(db,actor,submission,grade):
     course=submission['course_id'];student=submission['student_id'];org=actor.org_id
     await execute(db,'SELECT pg_advisory_xact_lock(hashtextextended(:key,0))',key=f'profile:{org}:{course}:{student}')
     version=must(await one(db,'SELECT content FROM ea.resource_version WHERE id=:id',id=submission['resource_version_id']))
-    kps=version['content'].get('knowledge_point_ids',[])
-    evaluation=must(await one(db,'SELECT source,score,maximum_score FROM ea.evaluation WHERE id=:id',id=grade['evaluation_id']))
-    for kp in kps:
-        await execute(db,"INSERT INTO ea.evidence_event(org_id,course_id,student_id,knowledge_point_id,grade_revision_id,source_type,provenance,judgment_source,source_event_key,summary,observed_at) VALUES(:org,:course,:student,:kp,:grade,'effective_grade',:prov,:source,:key,CAST(:summary AS jsonb),now())",org=org,course=course,student=student,kp=kp,grade=grade['id'],prov=submission['provenance'],source=evaluation['source'],key='grade:'+str(grade['id']),summary=canonical({'score':evaluation['score'],'maximum_score':evaluation['maximum_score'],'kind':'effective_result','mastery':'unknown'}))
-    ev=await rows(db,'SELECT e.id,e.knowledge_point_id FROM ea.evidence_event e JOIN ea.grade_revision g ON g.id=e.grade_revision_id WHERE e.org_id=:org AND e.course_id=:course AND e.student_id=:student AND NOT EXISTS (SELECT 1 FROM ea.grade_revision next WHERE next.supersedes_id=g.id) ORDER BY e.created_at',org=org,course=course,student=student)
+    content = version['content']
+    evaluation=must(await one(db,'SELECT source,score,maximum_score,details FROM ea.evaluation WHERE id=:id',id=grade['evaluation_id']))
+    detailed_scores = item_scores_by_point(content.get('questions', []), evaluation['details'])
+    for kp in dict.fromkeys(content.get('knowledge_point_ids', [])):
+        summary = {'score': evaluation['score'], 'maximum_score': evaluation['maximum_score'],
+                   'kind': 'effective_result', 'mastery': 'unknown'}
+        if kp in detailed_scores:
+            summary['item_scores'] = detailed_scores[kp]
+        await execute(db,"INSERT INTO ea.evidence_event(org_id,course_id,student_id,knowledge_point_id,grade_revision_id,source_type,provenance,judgment_source,source_event_key,summary,observed_at) VALUES(:org,:course,:student,:kp,:grade,'effective_grade',:prov,:source,:key,CAST(:summary AS jsonb),now())",org=org,course=course,student=student,kp=kp,grade=grade['id'],prov=submission['provenance'],source=evaluation['source'],key='grade:'+str(grade['id']),summary=canonical(summary))
+    ev=await rows(db,'SELECT e.id,e.knowledge_point_id,e.summary FROM ea.evidence_event e JOIN ea.grade_revision g ON g.id=e.grade_revision_id WHERE e.org_id=:org AND e.course_id=:course AND e.student_id=:student AND NOT EXISTS (SELECT 1 FROM ea.grade_revision next WHERE next.supersedes_id=g.id) ORDER BY e.created_at',org=org,course=course,student=student)
     states={}
-    for e in ev:
-        key=str(e['knowledge_point_id']);states.setdefault(key,{'state':'unknown','evidence_ids':[],'reason':'当前仅汇总有效成绩，不据此推断研究掌握状态'})['evidence_ids'].append(str(e['id']))
+    for evidence in ev:
+        key = str(evidence['knowledge_point_id'])
+        state = states.setdefault(key, {'state': 'unknown', 'evidence_ids': [],
+                                        'reason': '当前汇总已生效的作业成绩。'})
+        state['evidence_ids'].append(str(evidence['id']))
+        item_scores = evidence['summary'].get('item_scores', [])
+        if item_scores:
+            state['scored_item_count'] = state.get('scored_item_count', 0) + len(item_scores)
+            state['reason'] = f"已有 {state['scored_item_count']} 条关联题目的有效得分，可查看评分依据。"
     previous=await one(db,'SELECT id,version FROM ea.profile_version WHERE org_id=:org AND course_id=:course AND student_id=:student ORDER BY version DESC LIMIT 1 FOR UPDATE',org=org,course=course,student=student)
     task=str(uuid4());profile=str(uuid4());manifest=[{'evidence_id':str(e['id'])} for e in ev]
     await execute(db,"INSERT INTO ea.task_run(id,org_id,course_id,requested_by,operation,idempotency_key,input_hash,input_refs,result_refs,status,attempt_count,max_attempts,completed_at) VALUES(:id,:org,:course,:actor,'projection',:key,:hash,CAST(:input AS jsonb),CAST(:result AS jsonb),'succeeded',1,1,now())",id=task,org=org,course=course,actor=actor.service_id,key='grade:'+str(grade['id']),hash=digest(manifest),input=canonical({'grade_revision_id':grade['id'],'processing':'synchronous'}),result=canonical({'profile_version_id':profile}))
@@ -379,6 +451,11 @@ async def project_grade(db,actor,submission,grade):
     if can_recommend:
         await execute(db,'INSERT INTO ea.recommendation_item(org_id,course_id,student_id,recommendation_version_id,rank,knowledge_point_id,evidence_id,binding_id,recipient_id,reason) VALUES(:org,:course,:student,:rec,1,:kp,:ev,:binding,:recipient,:reason)',org=org,course=course,student=student,rec=rec,kp=ev[-1]['knowledge_point_id'],ev=ev[-1]['id'],binding=next_binding['id'],recipient=next_binding['recipient_id'],reason='继续完成当前课程最早截止的未提交任务')
     await execute(db,"INSERT INTO ea.outbox_event(org_id,course_id,event_type,aggregate_type,aggregate_id,deduplication_key,payload,published_at) VALUES(:org,:course,'grade.projected','grade_revision',:grade,:key,CAST(:payload AS jsonb),now())",org=org,course=course,grade=grade['id'],key=str(grade['id']),payload=canonical({'grade_revision_id':grade['id'],'profile_version_id':profile,'recommendation_version_id':rec,'processing':'synchronous'}))
+    if ev and os.getenv('EA_RECOMMENDATION_AUTO') == '1':
+        await execute(db, """INSERT INTO ea.outbox_event(org_id,course_id,event_type,aggregate_type,
+            aggregate_id,deduplication_key,payload) VALUES(:org,:course,'recommendation.grade_ready',
+            'profile_version',:profile,:key,CAST(:payload AS jsonb))""", org=org, course=course, profile=profile,
+            key=profile, payload=canonical({'student_id': student, 'provenance': submission['provenance']}))
 
 
 async def add_grade(db,actor,s,evaluation_id,reason,expected,supersedes,service=False):
