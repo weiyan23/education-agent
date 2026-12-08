@@ -171,10 +171,11 @@ async def get_resource(db,actor,resource_id):
             source=await resource_version(db,actor,ref['resource_version_id'],'content.read')
             if source['course_id']!=r['course_id'] or source['content_hash']!=ref['content_hash']:
                 fail('SOURCE_MISMATCH',409,'来源资料版本与题目记录不一致')
+            source_content=source['content'] or {}
             source_materials.append({'resource_id':source['resource_id'],'resource_version_id':source['id'],
-                                     'version':source['version'],'title':source['title'],
+                                     'version':source['version'],'title':source_content.get('title') or source['title'],
                                      'locator':ref['locator'],'content_hash':source['content_hash'],
-                                     'body_text':source['content'].get('body_text','')})
+                                     'body_text':source_content.get('body_text','')})
         result['source_materials']=source_materials
         if selected['source_manifest'].get('artifact_sha256'):
             result['candidate_history'] = [

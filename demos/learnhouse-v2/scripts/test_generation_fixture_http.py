@@ -1,9 +1,25 @@
 """Exercise the synthetic candidate through the actual local V2 HTTP service."""
 import argparse
+import json
 from pathlib import Path
 from urllib.parse import urlparse
 
+from jsonschema import Draft202012Validator, FormatChecker
+
 from test_v2_demo import Acceptance, ROOT
+
+
+def resource_view_validator():
+    contract = json.loads((ROOT / "deliverables/02-design/openapi.json").read_text(encoding="utf-8"))
+    response = contract["paths"]["/resources/{resource_id}"]["get"]["responses"]["200"]
+    schema = response["content"]["application/json"]["schema"]
+    return Draft202012Validator({"components": contract["components"], **schema}, format_checker=FormatChecker())
+
+
+def check_resource_view(qa, validator, role, resource):
+    errors = sorted(validator.iter_errors(resource), key=lambda error: error.json_path)
+    paths = [error.json_path for error in errors]
+    qa.check(f"{role} resource detail conforms to OpenAPI ResourceView", not errors, schema_error_paths=paths)
 
 
 def run(qa):
@@ -38,7 +54,9 @@ def run(qa):
              and task["result_refs"] == same_task["result_refs"] and task["run_mode"] == "fixture")
     qa.objects.update(task["result_refs"])
     resource = "/resources/" + task["result_refs"]["resource_id"]
+    validator = resource_view_validator()
     candidate = qa.get("teacher_a", resource)
+    check_resource_view(qa, validator, "teacher", candidate)
     version = candidate["version"]
     sources = candidate.get("source_materials", [])
     qa.check("teacher can read the exact source version", len(sources) == 1
@@ -68,6 +86,7 @@ def run(qa):
                         {**publication, "review_id": review["id"]}, etag=version["etag"], key=qa.key())
     qa.objects["publication_event_id"] = published["id"]
     student_view = qa.get("student_a", resource)
+    check_resource_view(qa, validator, "student", student_view)
     qa.check("student receives public Java question only", student_view["version"]["id"] == version["id"]
              and student_view["content"]["questions"][0]["type"] == "code_text"
              and "restricted_content" not in student_view and "candidate_history" not in student_view
