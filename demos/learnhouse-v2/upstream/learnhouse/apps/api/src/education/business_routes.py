@@ -758,6 +758,15 @@ async def recommend(course_id:int,student_id:int,request:Request,actor=Depends(r
     return await b.recommendations(db,actor,course_id,student_id)
 
 
+# 返回学生本人当前画像对应的正式 B 任务状态，不返回模型输入、回答或内部日志。
+@router.get('/courses/{course_id}/students/{student_id}/recommendations/research-status')
+@safe
+async def recommendation_research_status(course_id:int, student_id:int,
+                                         actor=Depends(require_actor), db=Depends(get_db_session)):
+    from src.education.recommendation_lifecycle import student_status
+    return await student_status(db, actor, course_id, student_id)
+
+
 @router.post('/courses/{course_id}/students/{student_id}/recommendations/jobs')
 @safe
 async def register_recommendation(course_id:int, student_id:int, profile_version_id:UUID,
@@ -778,6 +787,11 @@ async def open_decision_exercise(course_id:int, student_id:int, version_id:UUID,
                                  actor=Depends(require_actor), db=Depends(get_db_session)):
     view = await ri.read_decision(db, actor, course_id, student_id, version_id)
     if view['state'] == 'stale':
+        code = (view.get('invalidation') or {}).get('code')
+        if code in {'profile_superseded', 'profile_unavailable'}:
+            fail('STALE_RECOMMENDATION', 409)
+        if code == 'resources_unavailable':
+            fail('EXERCISE_UNAVAILABLE', 404)
         fail('STALE_EVIDENCE', 409)
     item = next((i for i in view['items'] if i['binding_id'] == str(binding_id)), None)
     if item is None:

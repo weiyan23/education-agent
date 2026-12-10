@@ -10,6 +10,7 @@ from .events import validate_learning_event, filter_events_for_student
 from .run_store import fingerprint
 
 
+# 校验画像归属，防止跨学生或跨课程导出。
 def _scope(profile, student_id, course_id=None):
     if not isinstance(profile, dict) or profile.get('student_id') != student_id:
         raise ValueError('Profile student_id does not match request')
@@ -18,11 +19,13 @@ def _scope(profile, student_id, course_id=None):
     return profile.get('course_id')
 
 
+# 判断画像是否为可供下游读取的完整激活版本。
 def _ready(profile):
     return (profile.get('is_active', True) is True and profile.get('status') == 'completed'
             and not profile.get('failed_steps') and profile.get('access_status') != 'revoked')
 
 
+# 使用推荐上下文校验器复核画像的证据、观察与汇总结构。
 def _validate_current_profile(profile, student_id):
     # This catalog supplies definitions only, for the existing evidence contract;
     # it is not a substitute for the real course/catalog at recommendation time.
@@ -37,6 +40,36 @@ def _validate_current_profile(profile, student_id):
         raise ValueError(f'Incomplete profile evidence field: {exc.args[0]}') from None
 
 
+# 从模型观察中整理可回查的明确问题，不把 Unknown 伪装成问题结论。
+def _exposed_issues(profile):
+    evidence = {
+        row.get('record_id'): row
+        for row in profile.get('evidence', [])
+        if isinstance(row, dict) and row.get('record_id')
+    }
+    issues = []
+    for observation in profile.get('observations', []):
+        if not isinstance(observation, dict) or observation.get('status') != 'Bad':
+            continue
+        row = evidence.get(observation.get('evidence_id'), {})
+        submission = row.get('submission') if isinstance(row.get('submission'), dict) else {}
+        item = {
+            'evidence_id': row.get('evidence_id') or observation.get('evidence_id'),
+            'record_id': observation.get('evidence_id'),
+            'submission_id': submission.get('submission_id'),
+            'problem_id': row.get('problem_id'),
+            'concept_code': observation.get('concept_id'),
+            'status': observation.get('status'),
+            'description': observation.get('description'),
+            'effective_grade': deepcopy(row.get('effective_grade')),
+            'model_id': observation.get('model_id') or profile.get('model_id'),
+            'prompt_version': profile.get('prompt_version'),
+        }
+        issues.append(item)
+    return issues
+
+
+# 导出完整本地画像，同时明确本地结构校验不等于数据库授权。
 def export_profile_for_recommendation(profile, student_id, course_id=None):
     """Export a complete local profile, without claiming DB-version authorization."""
     bound_course = _scope(profile, student_id, course_id)
@@ -63,10 +96,12 @@ def export_profile_for_recommendation(profile, student_id, course_id=None):
         'integrity_verified': False,
         'source_verification_status': 'unverified_local_input',
         'validation_scope': 'structure_and_evidence_binding_only',
+        'exposed_issues': _exposed_issues(result),
     })
     return result
 
 
+# 导出评估所需的当前有效证据和限定范围内的事件轨迹。
 def export_evidence_for_evaluation(profile, events=None, student_id=None, course_id=None):
     """Export scoped citations; source authenticity remains explicitly unverified."""
     if not isinstance(profile, dict):
@@ -114,6 +149,7 @@ def export_evidence_for_evaluation(profile, events=None, student_id=None, course
     }
 
 
+# 将完整画像转换为学生端 S08 页面使用的知识点卡片。
 def get_learning_state_for_s08(profile, student_id, course_id):
     """Format data for Student Learning State Page (S08)."""
     if not isinstance(profile, dict) or profile.get('student_id') != student_id:
@@ -179,6 +215,7 @@ def get_learning_state_for_s08(profile, student_id, course_id):
     }
 
 
+# 仅对调用方已经授权的学生名单生成教师端 T11 汇总。
 def get_class_learning_summary_for_t11(profiles_map, teacher_class_id, authorized_student_ids):
     """Format a roster already authorized by the caller; this is not an auth API."""
     roster_summaries = []
@@ -218,10 +255,12 @@ def get_class_learning_summary_for_t11(profiles_map, teacher_class_id, authorize
     }
 
 
+# 将本地版本记录还原为统一画像 DTO，对外只暴露 profile_version_id。
 def _hydrate_snapshot_from_version(version_record: dict[str, Any]) -> dict[str, Any]:
     """将持久化版本记录中的画像快照还原为适配器可直接消费的标准字典。"""
     snap = deepcopy(version_record.get('profile_snapshot') or {})
-    snap['version_id'] = version_record['version_id']
+    snap.pop('version_id', None)
+    snap['profile_version_id'] = version_record['version_id']
     snap['version'] = version_record['version']
     snap['previous_version_id'] = version_record.get('previous_version_id')
     snap['status'] = 'completed' if version_record['status'] == 'active' else version_record['status']
@@ -229,6 +268,7 @@ def _hydrate_snapshot_from_version(version_record: dict[str, Any]) -> dict[str, 
     return snap
 
 
+# 从画像版本仓库导出最新完整 research_prototype，其他画像类型明确阻断。
 def export_profile_for_recommendation_from_store(
     store,
     student_id: str,
@@ -255,21 +295,36 @@ def export_profile_for_recommendation_from_store(
             'reason': inv.get('reason') or '画像因改分或撤权已显式失效，需等待重建完成',
             'student_id': student_id,
             'course_id': course_id,
-            'version_id': latest['version_id'],
+            'profile_version_id': latest['version_id'],
             'version': latest['version'],
             'profile': None,
         }
 
+    if latest.get('method_kind') != 'research_prototype':
+        return {
+            'status': 'research_profile_required',
+            'is_eligible_for_recommendation': False,
+            'reason': '当前最新版本仅为规则统计，尚未生成完整研究画像',
+            'student_id': student_id,
+            'course_id': course_id,
+            'profile_version_id': latest['version_id'],
+            'version': latest['version'],
+            'method_kind': latest.get('method_kind'),
+            'profile': None,
+        }
+
     delivered = export_profile_for_recommendation(_hydrate_snapshot_from_version(latest), student_id, course_id=course_id)
-    delivered['version_id'] = latest['version_id']
+    delivered['profile_version_id'] = latest['version_id']
     delivered['version'] = latest['version']
     delivered['profile_sha256'] = latest['profile_sha256']
     delivered['method_kind'] = latest['method_kind']
     delivered['capability_status'] = latest['capability_status']
     delivered['provenance'] = latest['provenance']
+    delivered['states'] = deepcopy(latest['states'])
     return delivered
 
 
+# 从版本仓库导出评估证据并剔除非当前有效记录。
 def export_evidence_for_evaluation_from_store(
     store,
     student_id: str,
@@ -299,6 +354,7 @@ def export_evidence_for_evaluation_from_store(
     return exported
 
 
+# 从画像仓库读取 S08 学习状态，并统一输出 profile_version_id。
 def get_learning_state_for_s08_from_store(
     store,
     student_id: str,
@@ -318,7 +374,7 @@ def get_learning_state_for_s08_from_store(
             'concept_cards': [],
         }
     view = get_learning_state_for_s08(_hydrate_snapshot_from_version(latest), student_id, course_id)
-    view['version_id'] = latest['version_id']
+    view['profile_version_id'] = latest['version_id']
     view['version'] = latest['version']
     view['method_kind'] = latest['method_kind']
     view['capability_status'] = latest['capability_status']
@@ -326,6 +382,7 @@ def get_learning_state_for_s08_from_store(
     return view
 
 
+# 从版本仓库按授权名单加载画像并生成 T11 汇总。
 def get_class_learning_summary_for_t11_from_store(
     store,
     teacher_class_id: str,

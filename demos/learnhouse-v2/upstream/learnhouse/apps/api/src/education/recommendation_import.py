@@ -59,6 +59,10 @@ async def register(db, actor, course, student, expected, request):
     profile = await current_profile(db, actor, course, student)
     if not profile or str(profile['id']) != str(expected):
         fail('STALE_PROFILE', 409)
+    if profile['method_kind'] != 'research_prototype' or profile['capability_status'] not in {'connected', 'unvalidated'}:
+        fail('RESEARCH_PROFILE_REQUIRED', 409)
+    if not isinstance(profile.get('research_fields', {}).get('recommendation_input'), dict):
+        fail('PROFILE_ARTIFACT_REQUIRED', 409)
     records, live = await evidence_scope(db, profile)
     if any(not ids.issubset(live) for ids in records.values()):
         fail('STALE_EVIDENCE', 409)
@@ -203,38 +207,139 @@ async def import_result(db, actor, course, student, task_id, *, worker=False, st
     return receipt
 
 
-async def read_decision(db, actor, course, student, version=None):
-    profile = await current_profile(db, actor, course, student)
-    decision = await b.one(db, """SELECT r.id,e.payload,t.id AS task_id,t.created_at
+# 读取指定研究推荐或最近一条历史推荐，不用当前画像过滤掉待解释的旧版本。
+async def _decision_row(db, actor, course, student, version):
+    base = """SELECT r.id,r.profile_version_id,r.method_version AS import_method_version,
+        r.created_at AS recommendation_created_at,e.payload,t.id AS task_id
         FROM ea.recommendation_version r JOIN ea.task_run t ON t.id=r.task_id
         JOIN ea.outbox_event e ON e.aggregate_id=r.id AND e.org_id=r.org_id AND e.event_type=:event
-        WHERE r.org_id=:org AND r.course_id=:course AND r.student_id=:student
-          AND r.profile_version_id=:profile
-        ORDER BY t.created_at DESC,t.id DESC LIMIT 1""", event=EVENT, org=actor.org_id,
-        course=course, student=student, profile=profile['id'] if profile else None)
-    if version is not None and (not decision or decision['id'] != version):
-        fail('STALE_RECOMMENDATION', 409)
+        WHERE r.org_id=:org AND r.course_id=:course AND r.student_id=:student"""
+    if version is not None:
+        return await b.one(db, base + " AND r.id=:version ORDER BY t.created_at DESC,t.id DESC LIMIT 1",
+                           event=EVENT, org=actor.org_id, course=course, student=student, version=version)
+    return await b.one(db, base + " ORDER BY t.created_at DESC,t.id DESC LIMIT 1",
+                       event=EVENT, org=actor.org_id, course=course, student=student)
+
+
+# 将不可变交接中的证据映射转换为稳定、可排序且不包含正文的响应结构。
+def _evidence_citations(snapshot):
+    citations = []
+    for record_id, evidence_ids in sorted(snapshot.get('evidence_refs', {}).items()):
+        citations.append({
+            'record_id': str(record_id),
+            'evidence_ids': sorted(str(evidence_id) for evidence_id in evidence_ids),
+        })
+    return citations
+
+
+# 汇总理由、证据与画像/推荐版本，保留旧顶层字段供现有前端兼容。
+def _decision_view(decision, snapshot):
+    recommendation_id = str(decision['id'])
+    research_reason = snapshot.get('research_reason') or snapshot['reason']
+    citations = _evidence_citations(snapshot)
+    version_context = {
+        'recommendation_version_id': recommendation_id,
+        'profile_version_id': str(snapshot['profile_version_id']),
+        'profile_version': snapshot.get('version'),
+        'task_id': str(decision['task_id']),
+        'method_version': snapshot.get('prompt_version'),
+        'import_method_version': decision.get('import_method_version'),
+        'context_sha256': snapshot.get('context_sha256'),
+        'artifact_sha256': snapshot.get('artifact_sha256'),
+    }
+    return {
+        **{key: snapshot[key] for key in ('course_id','student_id','profile_version_id','strategy','provenance')},
+        'id': recommendation_id,
+        'recommendation_version_id': recommendation_id,
+        'profile_version': snapshot.get('version'),
+        'task_id': str(decision['task_id']),
+        'created_at': decision.get('recommendation_created_at'),
+        'items': [],
+        'etag': b.etag(decision['id']),
+        'reason': snapshot['reason'],
+        'research_reason': research_reason,
+        'reasoning': {
+            'display_reason': snapshot['reason'],
+            'research_reason': research_reason,
+            'uncertainties': snapshot['uncertainties'],
+        },
+        'concept_ids': snapshot['concept_ids'],
+        'evidence_refs': snapshot['evidence_refs'],
+        'evidence_citations': citations,
+        'evidence_count': sum(len(item['evidence_ids']) for item in citations),
+        'uncertainties': snapshot['uncertainties'],
+        'method_version': snapshot['prompt_version'],
+        'research_decision_id': snapshot['research_decision_id'],
+        'version_context': version_context,
+    }
+
+
+# 构造统一旧推荐失效投影，保留版本审计信息但清空所有可执行入口。
+def _stale_view(view, code, reason, **details):
+    invalidation = {'code': code, **details}
+    stale = {**view, 'state': 'stale', 'reason': reason, 'items': [], 'invalidation': invalidation}
+    stale.pop('evidence_refs', None)
+    stale['evidence_citations'] = []
+    stale['reasoning'] = {**view['reasoning'], 'display_reason': reason, 'status': 'stale'}
+    return stale
+
+
+# 读取正式 B 推荐并实时区分画像、证据和练习资源三类失效原因。
+async def read_decision(db, actor, course, student, version=None):
+    profile = await current_profile(db, actor, course, student)
+    decision = await _decision_row(db, actor, course, student, version)
     if not decision:
+        if version is not None:
+            fail('STALE_RECOMMENDATION', 409)
         return None
     snap = decision['payload']
-    view = {k: snap[k] for k in ('course_id','student_id','profile_version_id','strategy','provenance')}
-    view.update(id=str(decision['id']), items=[], etag=b.etag(decision['id']))
+    view = _decision_view(decision, snap)
+    if not profile:
+        return _stale_view(
+            view,
+            'profile_unavailable',
+            '生成本推荐的画像当前不可用，请等待画像和推荐更新。',
+        )
+    if str(decision['profile_version_id']) != str(profile['id']):
+        return _stale_view(
+            view,
+            'profile_superseded',
+            '学习画像已有新版本，这条旧推荐已停止使用，请读取最新建议。',
+            current_profile_version_id=str(profile['id']),
+        )
     _, live = await evidence_scope(db, profile)
-    if len(live) != len({e['evidence_id'] for e in profile['evidence_manifest']}):
-        return {**view, 'state': 'stale', 'reason': '画像的有效证据已变化，请重建推荐。'}
-    view.update(reason=snap['reason'], concept_ids=snap['concept_ids'], evidence_refs=snap['evidence_refs'],
-                uncertainties=snap['uncertainties'], method_version=snap['prompt_version'],
-                research_decision_id=snap['research_decision_id'])
+    expected_evidence = {str(e['evidence_id']) for e in profile['evidence_manifest']}
+    if set(live) != expected_evidence:
+        return _stale_view(
+            view,
+            'evidence_changed',
+            '生成本推荐所依据的成绩、授权或学习证据已变化，请等待重新推荐。',
+        )
     if snap['decision'] == 'insufficient_evidence':
         return {**view, 'state': 'insufficient_evidence'}
-    if snap['resources']:
+    resources = snap['resources']
+    if resources:
         visible = await live_matches(db, actor, course, snap['concept_ids'], snap['profile_version_id'],
                                      lock=version is not None)
-        pins = {p['binding_id']: p for p in snap['resources']}
+        pins = {p['binding_id']: p for p in resources}
         for item in visible:
             pin = pins.get(item['binding_id'])
             if pin and all(item[key] == value for key,value in pin.items()):
                 item['open_api_path'] = (f"/courses/{course}/students/{student}/recommendations/"
                                          f"{view['id']}/exercises/{item['binding_id']}")
                 view['items'].append(item)
+        unavailable = max(0, len(pins) - len(view['items']))
+        if not view['items']:
+            return _stale_view(
+                view,
+                'resources_unavailable',
+                '这条推荐原有的练习已撤回、过期或当前无权访问，请读取最新建议。',
+                unavailable_count=len(pins),
+                total_count=len(pins),
+            )
+        view['availability'] = {
+            'status': 'partial' if unavailable else 'current',
+            'unavailable_count': unavailable,
+            'total_count': len(pins),
+        }
     return {**view, 'state': 'ready' if view['items'] else 'no_content'}

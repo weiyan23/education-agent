@@ -1,4 +1,4 @@
-"""使用 Demo API 解释器处理指定推荐，或监听新生效的评分。"""
+"""使用 Demo API 解释器处理指定推荐，或监听研究画像/生效评分事件。"""
 import argparse
 import asyncio
 from contextlib import asynccontextmanager, aclosing
@@ -36,7 +36,7 @@ async def run(args):
                              allow_demo_grades=args.include_demo_grades)
 
     from recommendation_input import AdapterError
-    from src.education.recommendation_grades import next_grade_job
+    from src.education.recommendation_grades import next_grade_job, next_profile_job
     if os.environ.get('EA_RECOMMENDATION_AUTO') != '1' or not paths[0].is_dir() or not paths[2].is_file():
         raise ValueError('请启用自动推荐并配置私有输入目录和模型配置')
     try:
@@ -48,7 +48,8 @@ async def run(args):
         raise ValueError('自动推荐预算无效或超过操作员授权') from None
     handled = 0
     while handled < args.max_tasks:
-        task = await next_grade_job(session, budget, paths[0], allow_demo=args.include_demo_grades)
+        next_job = next_profile_job if args.follow_profiles else next_grade_job
+        task = await next_job(session, budget, paths[0], allow_demo=args.include_demo_grades)
         if task is None:
             await asyncio.sleep(2)
             continue
@@ -70,14 +71,15 @@ def main():
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--task-id', type=UUID)
     target.add_argument('--follow-grades', action='store_true')
+    target.add_argument('--follow-profiles', action='store_true')
     parser.add_argument('--max-tasks', type=int, help='本轮后台进程最多处理的任务数')
     parser.add_argument('--include-demo-grades', action='store_true', help='明确授权本轮使用 Demo 成绩摘要')
     parser.add_argument('--confirm-paid', required=True, action='store_true')
     parser.add_argument('--budget-limit', required=True, type=Decimal)
     parser.add_argument('--max-calls', required=True, type=int, choices=(1,2))
     args = parser.parse_args()
-    if args.follow_grades and (args.max_tasks is None or args.max_tasks < 1):
-        parser.error('--follow-grades 需要正数 --max-tasks')
+    if (args.follow_grades or args.follow_profiles) and (args.max_tasks is None or args.max_tasks < 1):
+        parser.error('--follow-grades/--follow-profiles 需要正数 --max-tasks')
     try:
         print(json.dumps(asyncio.run(run(args)), ensure_ascii=False))
     except ValueError as exc:

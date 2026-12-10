@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from profiling.run_store import fingerprint
+from profiling_bridge import prepare_research_profile_handoff
 from recommendation_input import freeze_registration, exercise_lookup_path, prepare_versioned_context
 from research_adapter import AdapterError
 
@@ -90,6 +91,56 @@ class RecommendationInputTests(unittest.TestCase):
             (Path(store)/(source['profile_sha256']+'.json')).write_text('{}')
             with self.assertRaisesRegex(AdapterError,'INPUT_HASH_MISMATCH'):
                 freeze_registration(store,self.row,['java.condition'])
+
+    # 验证画像桥接生成的内容寻址文件和数据库哈希可被推荐登记直接消费。
+    def test_profile_bridge_handoff_is_directly_freezable(self):
+        profile = deepcopy(self.profile)
+        profile.update({
+            'course_id': str(self.row['course_id']),
+            'is_active': True,
+            'is_eligible_for_recommendation': True,
+            'method_kind': 'research_prototype',
+            'capability_status': 'connected',
+            'provenance': 'simulated',
+            'states': {
+                'java.condition': {
+                    'state': 'unknown',
+                    'evidence_ids': ['synthetic-e1'],
+                    'reason': '离线合成观察，仅验证输入契约。',
+                }
+            },
+            'exposed_issues': [],
+        })
+        knowledge_point_id = '11111111-1111-1111-1111-111111111111'
+        evidence_id = '22222222-2222-2222-2222-222222222222'
+        with TemporaryDirectory() as store:
+            handoff = prepare_research_profile_handoff(
+                profile,
+                self.catalog,
+                input_store=store,
+                profile_version_id=str(self.row['id']),
+                version=self.row['version'],
+                course_id=self.row['course_id'],
+                student_id=self.row['student_id'],
+                code_to_uuid={'java.condition': knowledge_point_id},
+                evidence_id_by_record={'synthetic-e1': evidence_id},
+                method_version=self.row['method_version'],
+                provenance=self.row['provenance'],
+                goal_concept_ids=['java.condition'],
+                requirements=['条件判断'],
+            )
+            row = {
+                **self.row,
+                'capability_status': 'connected',
+                'research_fields': handoff['research_fields'],
+                'evidence_manifest': handoff['evidence_manifest'],
+            }
+            frozen = freeze_registration(store, row, ['java.condition'])
+
+        self.assertEqual(frozen['profile_version_id'], str(self.row['id']))
+        self.assertEqual(frozen['profile_sha256'], handoff['profile_sha256'])
+        self.assertEqual(frozen['catalog_sha256'], handoff['catalog_sha256'])
+        self.assertEqual(handoff['ea_states'][knowledge_point_id]['evidence_ids'], [evidence_id])
 
     def test_context_binds_version_hash_and_simulated_source(self):
         result = self.prepare()

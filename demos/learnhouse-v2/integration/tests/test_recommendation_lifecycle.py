@@ -29,6 +29,9 @@ class LifecycleTests(qa.DemoTestBase):
     async def test_cancel_and_scope(self):
         queued = await self.status()
         self.assertTrue(queued['can_cancel'])
+        projected = (await self.client.get(self.base + '/research-status')).json()
+        self.assertEqual((projected['state'], projected['task_id']), ('queued', str(self.job)))
+        self.assertTrue(projected['can_cancel'])
         self.logged_in = self.actor.__class__(str(uuid4()),1,1,'student','','','','')
         self.assertEqual((await self.client.get(self.url)).status_code,403)
         self.assertEqual((await self.command('cancel',queued)).status_code,403)
@@ -37,6 +40,9 @@ class LifecycleTests(qa.DemoTestBase):
         await self.expire(True)
         cancel = await self.command('cancel',queued)
         self.assertEqual((cancel.json()['status'],cancel.json()['execution_epoch']),('cancelled',1))
+        cancelled = (await self.client.get(self.base + '/research-status')).json()
+        self.assertEqual((cancelled['state'], cancelled['execution_epoch']), ('cancelled', 1))
+        self.assertFalse(cancelled['can_cancel'])
         self.assertEqual((await self.command('cancel',queued)).json(),cancel.json())
         self.assertEqual((await self.command('recover',cancel.json(),'other')).status_code,409)
         async with self.pg.session() as db:
@@ -159,6 +165,6 @@ class ContractTests(unittest.TestCase):
         import json
         schemas = [json.loads(path.read_text())['components']['schemas'] for path in
                    (qa.DEMO/'deliverables/02-design/openapi.json', qa.API/'src/education/business_schema.json')]
-        for name in ('TaskCommand','TaskView','TaskRefs'):
+        for name in ('TaskCommand','TaskView','TaskRefs','ResearchRecommendationStatus'):
             with self.subTest(schema=name):
                 self.assertEqual(schemas[0][name],schemas[1][name])

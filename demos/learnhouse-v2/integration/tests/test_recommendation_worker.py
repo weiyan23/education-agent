@@ -15,6 +15,7 @@ from recommendation_input import freeze_registration
 from recommendation_execution import execute_b
 from research_adapter import AdapterError, CurrentContext, ResearchAdapter
 from recommendation_artifact import completed_result, read_result
+from recommendation_presentation import build_student_recommendation_reason
 
 # 子进程仍调用真实入口、运行记录与业务校验；仅 send_chat 返回固定内容。
 CLI = """
@@ -89,7 +90,33 @@ class WorkerArtifactTests(unittest.TestCase):
             self.assertEqual(result,execute_b(self.s.task,self.s.codes,self.s.root,adapter,1))
             decision = read_result(self.s.store,self.s.task,self.s.row,self.s.task['requested_by'])
             self.assertEqual(decision['decision'],'recommend' if recommend else 'insufficient_evidence')
+            if recommend:
+                self.assertEqual(decision['research_reason'], '合成验收')
+                self.assertEqual(
+                    decision['reason'],
+                    '本次推荐的题包含Java 条件判断知识点。根据你以往的做题历史，'
+                    '你对这些知识点的掌握度为：Java 条件判断：现有证据不足，暂无法判断。故推荐这些练习。',
+                )
         self.assertEqual(self.s.calls,2)
+
+    # 推荐文案逐知识点呈现冻结画像状态，且冲突与未知不会被伪装成已掌握。
+    def test_student_recommendation_reason_uses_frozen_profile_states(self):
+        profile = {
+            'states': {
+                'java.condition': {'state': 'bad'},
+                'java.loop': {'state': 'conflict'},
+            }
+        }
+        catalog = {'concepts': {'java.condition': '条件判断', 'java.loop': '循环'}}
+        reason = build_student_recommendation_reason(
+            ['java.condition', 'java.loop'], profile, catalog
+        )
+        self.assertEqual(
+            reason,
+            '本次推荐的题包含条件判断、循环知识点。根据你以往的做题历史，'
+            '你对这些知识点的掌握度为：条件判断：已有证据显示仍需巩固；'
+            '循环：不同作答证据不一致，仍需确认。故推荐这些练习。',
+        )
 
     # 外部请求期间撤权时，拒绝封存结果。
     def test_revoked(self):

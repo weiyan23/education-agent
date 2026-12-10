@@ -261,6 +261,23 @@ class OpenRecommendationRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((error.exception.code, error.exception.status), ('STALE_EVIDENCE', 409))
         self.get.assert_not_awaited()
 
+    # 不同失效原因必须转换为稳定且不会泄露旧练习的打开错误。
+    async def test_decision_stale_reason_selects_safe_open_error(self):
+        for invalidation, expected in (
+            ('profile_superseded', ('STALE_RECOMMENDATION', 409)),
+            ('profile_unavailable', ('STALE_RECOMMENDATION', 409)),
+            ('evidence_changed', ('STALE_EVIDENCE', 409)),
+            ('resources_unavailable', ('EXERCISE_UNAVAILABLE', 404)),
+        ):
+            with self.subTest(invalidation=invalidation):
+                self.read.return_value.update(
+                    state='stale', invalidation={'code': invalidation}, items=[]
+                )
+                with self.assertRaises(Rejected) as error:
+                    await self.decision()
+                self.assertEqual((error.exception.code, error.exception.status), expected)
+        self.get.assert_not_awaited()
+
     async def test_decision_missing_binding_cannot_fall_back_to_general_binding(self):
         self.item['binding_id'] = 'another-binding'
         with self.assertRaises(Rejected) as error:
