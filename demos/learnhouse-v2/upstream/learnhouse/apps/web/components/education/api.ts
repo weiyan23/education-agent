@@ -130,6 +130,8 @@ export const label = (value: any) =>
       succeeded: '已完成',
       failed: '未完成',
       cancelled: '已取消',
+      not_started: '尚未开始',
+      handoff_pending: '等待交回',
       scored: '已评分',
       needs_review: '待复核',
       effective: '已生效',
