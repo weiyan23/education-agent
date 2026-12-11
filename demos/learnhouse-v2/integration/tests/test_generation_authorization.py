@@ -19,6 +19,10 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
+ROOT = Path(__file__).resolve().parents[4]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 EDUCATION = Path(__file__).resolve().parents[2] / 'upstream/learnhouse/apps/api/src/education'
 
 
@@ -185,20 +189,28 @@ class GenerationAuthorizationTests(unittest.IsolatedAsyncioTestCase):
                 ('require_current_actor', 'require_course', 'fail')})
         load_functions(EDUCATION / 'business_routes.py', ['generate_research'], self.namespace)
         for guard in (patch.dict(sys.modules, generation_candidate=candidate),
+                      patch('profiling.api_client.read_env', return_value={'ZZZ_MAX_CALLS': '1', 'ZZZ_GENERATION_MAX_CALLS': '4'}),
                       patch.object(socket.socket, 'connect', side_effect=AssertionError('NETWORK_FORBIDDEN')),
                       patch.object(subprocess, 'run', side_effect=AssertionError('SUBPROCESS_FORBIDDEN'))):
             guard.start()
             self.addCleanup(guard.stop)
 
-    async def queue(self):
+    async def queue(self, max_calls=4):
         data = dict(target_student_id=22, run_mode='execute', policy_version_id='policy-v1',
                     knowledge_point_ids=['knowledge-v1'], requirement='Synthetic exercise',
-                    max_calls=4, budget_limit=1, max_attempts=1)
+                    max_calls=max_calls, budget_limit=1, max_attempts=1)
         request = SimpleNamespace(headers={'idempotency-key': 'synthetic-once'})
         await self.namespace['generate_research'](7, request, self.actor, self.db, data, {}, self.source,
             env_file=self.env_file, background_tasks=SimpleNamespace(add_task=self.jobs.append))
         self.assertEqual(self.calls, 0)
         self.assertEqual(len(self.jobs), 1)
+
+    async def test_insufficient_model_calls_are_rejected_before_dispatch(self):
+        with self.assertRaises(HTTPException) as denied:
+            await self.queue(max_calls=1)
+        self.assertEqual(denied.exception.detail['code'], 'GENERATION_CALL_LIMIT_TOO_LOW')
+        self.assertEqual(self.calls, 0)
+        self.assertEqual(self.jobs, [])
 
     async def finish(self):
         await self.jobs[0]()

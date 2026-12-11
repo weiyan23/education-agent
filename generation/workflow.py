@@ -22,6 +22,19 @@ QUESTION_SCHEMA = {
     'coverage': [{'concept_id': '目标ID', 'location': '具体要求或解题步骤'}]}
 
 
+class InsufficientGenerationCalls(ValueError):
+    """The task cannot both generate a candidate and independently review it."""
+
+
+def generation_call_limit(settings, requested):
+    # Recommendation can retain its own lower shared-model limit.
+    configured = settings.get('ZZZ_GENERATION_MAX_CALLS') or settings.get('ZZZ_MAX_CALLS', '12')
+    limit = min(requested, int(configured))
+    if limit < 2:
+        raise InsufficientGenerationCalls('Generation requires at least two model requests for draft and review')
+    return limit
+
+
 def _text(v):
     return isinstance(v, str) and bool(v.strip())
 

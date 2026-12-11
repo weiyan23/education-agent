@@ -11,6 +11,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 from functools import wraps
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, HTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 from src.core.events.database import get_db_session
 from src.education.security import require_actor, require_current_actor, require_course, require_admin, fail
@@ -272,6 +273,14 @@ async def generate_research(course_id, request, actor, db, data, course, source,
                 fail('INVALID_KNOWLEDGE_POINTS',422,'请选择知识点的单一版本')
             targets[row['code']] = item
         if not fixture:
+            from generation.workflow import InsufficientGenerationCalls, generation_call_limit
+            from profiling.api_client import read_env
+            try:
+                generation_call_limit(read_env(env_file), data['max_calls'])
+            except InsufficientGenerationCalls:
+                fail('GENERATION_CALL_LIMIT_TOO_LOW',422,'模型出题至少需要两次调用，分别生成首稿和独立审核；请检查提交次数与出题模型配置')
+            except (OSError, ValueError):
+                fail('GENERATION_CONFIG_INVALID',422,'请检查出题模型配置中的调用次数')
             try:
                 snapshot = build_real_snapshot(
                     student_id=student_id, targets=targets, requirement=data['requirement'],
@@ -412,6 +421,32 @@ async def read_task(task_id:UUID,request:Request,actor=Depends(require_actor),db
                       run_mode='execute' if paid_recommendation else None)
         result['output_kind'] = 'recommendation' if actor.role!='admin' and t['status']=='succeeded' else 'none'
     return b.clean(result)
+
+
+@router.get('/tasks/{task_id}/generation-preview')
+@safe
+async def read_generation_preview(task_id:UUID,actor=Depends(require_actor),db=Depends(get_db_session)):
+    if actor.role!='teacher':
+        fail('SCOPE_DENIED',403)
+    task=b.must(await b.one(db,'''SELECT operation,status,requested_by,course_id,input_refs,error_code,
+        lease_until<=clock_timestamp() AS lease_expired FROM ea.task_run
+        WHERE id=:id AND org_id=:org''',id=task_id,org=actor.org_id))
+    if (task['operation']!='generate' or task['input_refs'].get('run_mode')!='execute'
+            or str(task['requested_by'])!=str(actor.principal_id)):
+        fail('SCOPE_DENIED',403)
+    await require_course(db,actor,task['course_id'],action='content.generate')
+    status=task['status']
+    if status=='running' and task['lease_expired']:
+        status='failed'
+    storage=Path.home()/'.local/state/education-v2-generation'
+    result={'status':status,'preview':None}
+    if status=='running':
+        from generation.live_preview import read_preview
+        result['preview']=await asyncio.to_thread(read_preview,storage,task_id)
+    elif status=='failed' and task.get('error_code')=='GENERATION_REJECTED':
+        from generation.live_preview import read_rejection_feedback
+        result['review_feedback']=await asyncio.to_thread(read_rejection_feedback,storage,task_id)
+    return JSONResponse(result,headers={'Cache-Control':'no-store'})
 
 
 # 将取消或恢复与命令审计放入同一事务，重放时复核请求者权限。
