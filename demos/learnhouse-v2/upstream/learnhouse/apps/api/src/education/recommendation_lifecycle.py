@@ -143,5 +143,7 @@ async def recover(db, task, request, expected_epoch):
         fail('ADAPTER_STORE_UNAVAILABLE', 503)
     if state != 'handoff_ready':
         fail('JOB_OUTCOME_UNKNOWN' if state=='outcome_unknown' else 'RECOVERY_UNAVAILABLE', 409)
+    from src.education import recommendation_import as ri
+
     return await ri.import_result(db, owner, current['course_id'], current['input_refs']['student_id'],
                                   current['id'], worker=True, commit=False)

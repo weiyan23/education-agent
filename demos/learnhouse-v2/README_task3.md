@@ -17,6 +17,14 @@
 
 学生在课程的“学习状态与建议”读取正式 B 结果。模型输入包含课程范围、实际作业总分和已生效的逐题得分。逐题得分按原题绑定的知识点关联。共同考查多个知识点的题目保留整题分数。旧记录缺少逐题分数时使用总分证据。模型输入不含答卷正文、教师评语或笔记，评分证据不直接产生掌握结论。已被新版本替换的任务会被拒绝。按任务号的手动运行和产物恢复入口仍可使用。
 
+## 监听完整研究画像
+
+在已配置且获得本轮执行授权的推荐 worker 中，使用 `--follow-profiles` 代替 `--follow-grades`，并保留 `--max-tasks`、课程预算和模型请求次数限制。两种监听模式不能在同一个 worker 命令里同时开启。前者只消费与完整 `research_prototype` 落库同一事务写入的 `recommendation.profile_ready` 事件。
+
+普通评分仍保存规则统计，不能当作研究画像。完整研究画像必须由上游研究流程提供并调用桥接写入；合并推荐代码不会自动开启推荐 worker 或自动调用付费模型。学生可在学习状态中查看推荐进度和失效原因。
+
+离线可用 `test_profile_persistence.py`、`test_recommendation_profile_event.py`、`test_recommendation_student_status.py` 和 `test_recommendation_lifecycle.py` 分别验证写入、事件、查询和恢复。
+
 ## 实现功能与代码位置
 
 | 环节 | 实现与可观察结果 | 对应文件 |

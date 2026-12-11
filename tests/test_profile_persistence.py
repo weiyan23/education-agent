@@ -428,7 +428,7 @@ class TestV2PostgresBridgeAndCLI(unittest.TestCase):
                 capability_status='not_connected',
                 method_version='effective-grade-statistics-v1',
                 provenance='demo',
-                evidence_ids=['ev-uuid-1'],
+                evidence_ids=['22222222-2222-4222-8222-222222222222'],
                 ea_states=ea_states,
             )
         )
