@@ -728,16 +728,17 @@ function Home({
                       ? '为班级准备课程资源，检查内容后发布。学生提交后，可以查看评分、处理复核，并跟进学习状态。'
                       : '课程资料、待办作业和反馈保存在同一个学习空间。你可以随时回到自己的提交记录。'}
                   </p>
-                  <Link
-                    className={buttonClass('primary')}
-                    href={
-                      items(data)[0]
+                  {items(data).length > 0 && (
+                    <Link className={buttonClass('primary')}
+                      href={role === 'teacher'
                         ? pathFor(role, `/courses/${items(data)[0].id}`)
-                        : pathFor(role, '/courses')
-                    }
-                  >
-                    {role === 'teacher' ? '进入课程工作台' : '继续学习'}
-                  </Link>
+                        : data.resume_attempt_id
+                          ? pathFor(role, `/attempts/${data.resume_attempt_id}`)
+                          : pathFor(role, items(data).length === 1 ? `/courses/${items(data)[0].id}/state` : '/courses')}>
+                      {role === 'teacher' ? '进入课程工作台' : data.resume_attempt_id ? '继续上次作答' :
+                        items(data).length === 1 ? '继续学习' : '选择课程继续学习'}
+                    </Link>
+                  )}
                 </div>
                 <div className="edu-hero-icon">
                   <BookOpenText size={48} />
@@ -768,9 +769,9 @@ function Home({
                       </span>
                       <Link
                         className={buttonClass('secondary', 'sm')}
-                        href={pathFor(role, `/courses/${c.id}`)}
+                        href={pathFor(role, role === 'student' && onlyCourses ? `/courses/${c.id}/state` : `/courses/${c.id}`)}
                       >
-                        进入课程
+                        {role === 'student' && onlyCourses ? '查看学习建议' : '进入课程'}
                       </Link>
                     </div>
                   </Panel>

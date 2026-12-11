@@ -423,6 +423,11 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "resume_attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "仅学生本人，最近更新且仍可继续作答的草稿。"
+          },
           "items": {
             "type": "array",
             "items": {

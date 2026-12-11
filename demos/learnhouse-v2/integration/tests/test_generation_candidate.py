@@ -66,6 +66,21 @@ class GenerationCandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(CandidateError, "FIXTURE_TARGET_UNSUPPORTED"):
             self.run_candidate(targets={"java.array": "array-id"})
 
+    def test_course_and_student_inputs_are_distinct_contracts(self):
+        from jsonschema import Draft202012Validator
+        demo = Path(__file__).resolve().parents[2]
+        payload = dict(mode="course_generator", run_mode="execute", resource_kind="lesson", difficulty="foundation",
+                       source_version_id="source", policy_version_id="policy", knowledge_point_ids=["kp"],
+                       requirement="讲解边界", budget_limit=1, max_attempts=1, max_calls=4, confirm_paid=True)
+        for path in (demo/"deliverables/02-design/openapi.json",
+                     demo/"upstream/learnhouse/apps/api/src/education/business_schema.json"):
+            schema = json.loads(path.read_text(encoding="utf-8"))
+            validator = Draft202012Validator({**schema, "$ref":"#/components/schemas/GenerationRequest"})
+            validator.validate(payload)
+            self.assertFalse(validator.is_valid(dict(payload, target_student_id=7)))
+            self.assertFalse(validator.is_valid(dict(payload, mode="research_generator")))
+            self.assertFalse(validator.is_valid(dict(payload, profile={"student_id":7})))
+
     def test_real_snapshot_contains_teacher_requirement_and_material(self):
         snapshot = build_real_snapshot(
             student_id="student-1", targets={"java.condition": "course-point"},

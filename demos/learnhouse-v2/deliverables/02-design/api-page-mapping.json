@@ -259,7 +259,7 @@
         "ea.audit_event",
         "ea.outbox_event"
       ],
-      "preconditions": "来源同course且ready；研究模式要求target_student_id是真实本课程授权学生，知识点非空唯一且映射固定catalog；run_mode默认preview不调用模型。execute须服务端已签发且匹配job/actor/operation/input_hash/max_calls/期限的PaidAuthorization；无授权403，获授权但无凭证503 MODEL_UNCONFIGURED。preview succeeded只表示输入预览完成，没有候选、AI接通或学生可用结论。规则模板不虚构学生。",
+      "preconditions": "备课入口使用 course_generator，提交教材版本、教学目标、资源类型和难度，不传学生身份；练习发布并布置后可参与个人推荐。来源同course且ready；兼容的 research_generator 模式要求target_student_id是真实本课程授权学生，知识点非空唯一且映射固定catalog；run_mode默认preview不调用模型。execute须服务端已签发且匹配job/actor/operation/input_hash/max_calls/期限的PaidAuthorization；无授权403，获授权但无凭证503 MODEL_UNCONFIGURED。preview succeeded只表示输入预览完成，没有候选、AI接通或学生可用结论。规则模板不虚构学生。",
       "method": "POST",
       "path": "/api/v1/education/courses/{course_id}/generation-runs",
       "permission": "content.generate",

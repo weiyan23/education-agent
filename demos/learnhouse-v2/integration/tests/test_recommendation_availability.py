@@ -170,6 +170,23 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await importer.import_result(None, self.actor, 10, 2, 'task'), receipt)
         business.execute.assert_not_awaited()
 
+    async def test_bank_gap_requires_current_teacher_scope_and_current_evidence(self):
+        teacher = SimpleNamespace(role='teacher', org_id=1)
+        decision = {'profile_version_id':'profile','payload':{
+            'decision':'recommend','resources':[], 'concept_ids':['java.condition']}}
+        business.one.return_value = {'id':'profile','evidence_manifest':[{'evidence_id':'ev'}]}
+        with patch.object(importer,'_decision_row',AsyncMock(return_value=decision)), \
+                patch.object(importer,'evidence_scope',AsyncMock(return_value=({}, {'ev':'kp'}))) as evidence:
+            self.assertIsNone(await importer.teacher_bank_gap(None,self.actor,10,2,'profile'))
+            self.assertIsNone(await importer.teacher_bank_gap(None,teacher,10,2,'superseded'))
+            self.assertEqual(await importer.teacher_bank_gap(None,teacher,10,2,'profile'),
+                             {'concept_ids':['java.condition']})
+            evidence.return_value = ({},{})
+            self.assertIsNone(await importer.teacher_bank_gap(None,teacher,10,2,'profile'))
+            with patch.object(importer,'require_course',AsyncMock(side_effect=Rejected('SCOPE_DENIED',403))):
+                with self.assertRaises(Rejected):
+                    await importer.teacher_bank_gap(None,teacher,10,2,'profile')
+
     async def test_mapping_applies_eligibility_and_strips_internal_attempt_details(self):
         now = datetime(2026, 11, 26, tzinfo=timezone.utc)
         row = {'binding_id': 'binding', 'resource_version_id': 'resource', 'knowledge_point_ids': {'java.condition':'kp'},

@@ -199,6 +199,28 @@ class DemoTestBase(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(DEPS,'需要临时 PostgreSQL 与 HTTP 依赖')
 class HandoffTests(DemoTestBase):
+    async def test_continue_learning_returns_only_an_eligible_personal_draft(self):
+        from dataclasses import replace
+        from unittest.mock import AsyncMock
+        course = {'id':10, 'class_ids':[11]}
+        async def listing(actor, classes):
+            with patch.object(self.rt.b, 'rows', AsyncMock(return_value=[course])), \
+                    patch.object(self.rt.b, 'require_course', AsyncMock()), \
+                    patch.object(self.rt.b, 'course_summary', AsyncMock(return_value={**course, 'class_ids':classes})):
+                return await self.rt.b.courses(None, actor)
+
+        self.assertNotIn('resume_attempt_id', await listing(self.actor, [11]))
+        self.pg.run("""INSERT INTO ea.attempt(org_id,course_id,recipient_id,binding_id,student_id,attempt_no,
+            resource_version_id,rubric_version_id)
+            SELECT rec.org_id,rec.course_id,rec.id,rec.binding_id,rec.student_id,1,ab.resource_version_id,
+            ab.rubric_version_id FROM ea.assignment_recipient rec JOIN ea.assignment_binding ab ON ab.id=rec.binding_id""")
+        draft = self.pg.query('SELECT id FROM ea.attempt')[0]['id']
+        self.assertEqual((await listing(self.actor, [11]))['resume_attempt_id'], draft)
+        self.assertNotIn('resume_attempt_id', await listing(self.actor, []))
+        self.assertNotIn('resume_attempt_id', await listing(replace(self.actor, user_id=3), [11]))
+        self.pg.run("UPDATE ea.assignment_binding SET status='paused'")
+        self.assertNotIn('resume_attempt_id', await listing(self.actor, [11]))
+
     # 正式登记、领取、真实 CLI、事务导入和学生推荐读取构成同一条流水线。
     async def test_end_to_end(self):
         from jsonschema import Draft202012Validator

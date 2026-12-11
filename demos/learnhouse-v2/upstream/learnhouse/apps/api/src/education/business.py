@@ -139,7 +139,29 @@ async def courses(db,actor):
             if e.status_code==403:continue
             raise
         result.append(await course_summary(db,actor,c))
-    return {'items':result,'page':{'has_more':False,'next_cursor':None}}
+    listing = {'items': result, 'page': {'has_more': False, 'next_cursor': None}}
+    if actor.role == 'student' and result:
+        allowed = {str(c['id']): c['class_ids'] for c in result}
+        draft = await one(db, """SELECT a.id FROM ea.attempt a
+            JOIN ea.assignment_recipient rec ON rec.id=a.recipient_id AND rec.student_id=a.student_id
+            JOIN ea.assignment_binding ab ON ab.id=rec.binding_id AND ab.id=a.binding_id
+            JOIN ea.resource_version v ON v.id=a.resource_version_id AND v.id=ab.resource_version_id
+            JOIN ea.resource r ON r.id=v.resource_id
+            JOIN ea.publication_event pub ON pub.id=ab.publication_event_id
+            LEFT JOIN ea.resubmission_grant g ON g.id=a.resubmission_grant_id AND g.recipient_id=rec.id
+            WHERE a.org_id=:org AND a.student_id=:student AND a.status='draft' AND ab.status='assigned'
+              AND (CAST(:allowed AS jsonb)->CAST(ab.course_id AS text)) @> jsonb_build_array(ab.usergroup_id)
+              AND r.archived_at IS NULL AND pub.action='publish' AND NOT EXISTS (
+                  SELECT 1 FROM ea.publication_event newer WHERE newer.resource_version_id=v.id
+                    AND newer.usergroup_id=ab.usergroup_id AND newer.event_no>pub.event_no)
+              AND ((a.resubmission_grant_id IS NULL AND now() BETWEEN ab.opens_at AND ab.due_at)
+                   OR (g.revoked_at IS NULL AND now()>=g.starts_at AND now()<g.expires_at
+                       AND a.grant_slot BETWEEN 1 AND g.allowed_attempts))
+            ORDER BY a.updated_at DESC,a.id LIMIT 1""", org=actor.org_id, student=actor.user_id,
+            allowed=canonical(allowed))
+        if draft:
+            listing['resume_attempt_id'] = str(draft['id'])
+    return listing
 
 
 async def resource_version(db,actor,version_id,action=None):
