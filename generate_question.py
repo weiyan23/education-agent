@@ -8,7 +8,8 @@ from profiling.api_client import CachedChatClient, read_env, send_chat, model_co
 from profiling.run_store import RunStore, RecordedTransport, atomic_json, fingerprint
 from recommendation.history import load_usage_history
 from recommendation.context import prepare_context, build_generation_request
-from generation.workflow import PROMPT_VERSION, load_recommendation, run_generation, validate_request
+from generation.workflow import PROMPT_VERSION, generation_call_limit, load_recommendation, run_generation, validate_request
+from generation.live_preview import LivePreview
 from generation.skills import DEFAULT_SKILL_PROFILE, load_skill_selection, profile_options
 
 
@@ -32,6 +33,8 @@ def main():
     parser.add_argument('--max-calls', type=int, choices=range(1, 9), default=8)
     parser.add_argument('--max-output-tokens', type=int, default=6000,
                         help='Generation/review output budget including reasoning; independent of profiling ZZZ_MAX_TOKENS')
+    parser.add_argument('--stream-preview', action='store_true',
+                        help='Stream model response chunks into the private draft preview')
     for option in ('execute', 'resume', 'status', 'trace'):
         parser.add_argument('--'+option, action='store_true')
     args = parser.parse_args()
@@ -74,21 +77,34 @@ def main():
         'java_execution': 'separate_explicit_approval', 'ready_for_student': False}, ensure_ascii=False, indent=2), flush=True)
     if not args.execute: return
     settings = read_env(args.env_file)
-    limit = min(args.max_calls, int(settings.get('ZZZ_MAX_CALLS', '12')))
+    limit = generation_call_limit(settings, args.max_calls)
     client = CachedChatClient(base_url=settings.get('ZZZ_BASE_URL', ''), api_key=settings.get('ZZZ_API_KEY', ''),
         **model_config(settings, generation=True), cache_dir=args.cache, max_calls=limit,
-        max_tokens=args.max_output_tokens, timeout=int(settings.get('ZZZ_TIMEOUT', '60')))
+        max_tokens=args.max_output_tokens, timeout=int(settings.get('ZZZ_TIMEOUT', '60')), stream=args.stream_preview)
     base = Path(__file__).resolve().parent
     code = [Path(__file__).resolve(), *sorted((base/'generation').glob('*.py')),
         *sorted((base/'recommendation').glob('*.py')), *sorted((base/'profiling').glob('*.py')),
         *sorted((base/'submissions').glob('*.py')),base/'verify_java.py']
     identity = {'request_sha256': fingerprint(req), 'inputs': inputs, 'prompt_version': PROMPT_VERSION,
-        'skill_selection_sha256': fingerprint(skills),
+        'skill_selection_sha256': fingerprint(skills), 'stream_preview': args.stream_preview,
         'model': client.model, 'stage_models': client.stage_models, 'url': client.url, 'max_tokens': client.max_tokens, 'timeout': client.timeout,
         'max_content_revisions': 1, 'execution_policy': 'separate_explicit_approval',
         'implementation_sha256': {str(p.relative_to(base)): hashlib.sha256(p.read_bytes()).hexdigest() for p in code}}
     with RunStore(args.output, identity, limit, resume=args.resume, secret=client.key) as store:
-        client.transport = RecordedTransport(store, send_chat); client.event_sink = store.api_event
+        transport = send_chat
+        if args.stream_preview:
+            preview = LivePreview(store.path)
+
+            def transport(url, key, payload, timeout):
+                step = store.active_step
+                preview.begin(step)
+                try:
+                    return send_chat(url, key, payload, timeout,
+                                     on_delta=preview.append if step.endswith('.generate') else None)
+                finally:
+                    preview.flush()
+
+        client.transport = RecordedTransport(store, transport); client.event_sink = store.api_event
         atomic_json(args.output/'manifest.json', {'schema': 'generation-run-v1', 'identity': identity, 'request_limit': limit})
         result = run_generation(store, client, req, skill_selection=skills)
         print(json.dumps({k: result[k] for k in ('question_id', 'status', 'requests_reserved', 'ready_for_student')}, ensure_ascii=False, indent=2))

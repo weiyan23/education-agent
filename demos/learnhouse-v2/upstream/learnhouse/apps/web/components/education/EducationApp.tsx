@@ -2962,11 +2962,78 @@ function Notes({ courseId }: { courseId: number }) {
     </Panel>
   )
 }
+type GenerationPreview = {
+  phase: 'draft' | 'review'
+  round: number
+  text: string
+  truncated: boolean
+}
+
+type GenerationFeedback = {
+  round: number
+  failures: { dimension: string; reason: string; location: string }[]
+}
+const reviewDimensions: Record<string, string> = {
+  clarity: '题意',
+  correctness: '正确性',
+  target_alignment: '知识点匹配',
+  student_fit: '学生适配',
+  explanation: '解析',
+  combination: '多知识点组合',
+}
+
 function Task({ id }: { id: string }) {
   const state = useRemote('/tasks/' + id),
     course = useRemote(
       state.data?.course_id ? '/courses/' + state.data.course_id : null
     )
+  const [live, setLive] = useState<{ id: string; preview: GenerationPreview | null; feedback?: GenerationFeedback[]; disconnected?: boolean } | null>(null)
+  const isModelGeneration =
+    state.data?.id === id &&
+    state.data?.operation === 'generate' &&
+    state.data?.output_kind === 'resource_candidate' &&
+    state.data?.run_mode === 'execute'
+  const showPreview = isModelGeneration && state.data?.status === 'running'
+  const showRejection = isModelGeneration && state.data?.error_code === 'GENERATION_REJECTED'
+  const preview = live?.id === id ? live.preview : null
+  const feedback = live?.id === id ? live.feedback : null
+  const disconnected = live?.id === id && live.disconnected
+  const reload = state.reload
+
+  useEffect(() => {
+    if (!showPreview && !showRejection) return
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function update() {
+      let delay = 550
+      try {
+        const result = await api('/tasks/' + id + '/generation-preview')
+        if (!active) return
+        if (result.status !== 'running') {
+          setLive({ id, preview: null, feedback: result.review_feedback })
+          if (showPreview) reload()
+          return
+        }
+        setLive({ id, preview: result.preview || null })
+      } catch (error) {
+        if (!active) return
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          setLive({ id, preview: null, disconnected: true })
+          if (showPreview) reload()
+          return
+        }
+        setLive((previous) => ({ id, preview: previous?.id === id ? previous.preview : null, disconnected: true }))
+        delay = 1600
+      }
+      if (active) timer = setTimeout(update, delay)
+    }
+    void update()
+    return () => {
+      active = false
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, [id, showPreview, showRejection, reload])
+
   return (
     <AsyncContent state={state}>
       {(d) => (
@@ -2984,7 +3051,26 @@ function Task({ id }: { id: string }) {
                 尝试 {d.attempt_count} / {d.max_attempts}
               </span>
             </div>
-            {d.error_code && <Notice error>{d.error_code}</Notice>}
+            {d.error_code && (
+              <Notice error>{showRejection ? '题稿未通过模型审核，未创建可发布的练习。' : d.error_code}</Notice>
+            )}
+            {showRejection && feedback?.length ? (
+              <Panel padded className="edu-stack">
+                <h2>审核指出的问题</h2>
+                {feedback.map((item) => (
+                  <div key={item.round} className="edu-stack">
+                    <h3>{item.round === 1 ? '首稿' : '修订稿'}</h3>
+                    {item.failures.map((check) => (
+                      <div key={check.dimension} className="edu-content">
+                        <strong>{reviewDimensions[check.dimension] || '检查项'}</strong>
+                        <p>{check.reason}</p>
+                        {check.location && <p className="edu-meta">位置 · {check.location}</p>}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </Panel>
+            ) : null}
             {d.result_refs?.resource_id ? (
               <Link
                 className={buttonClass('primary')}
@@ -3011,7 +3097,28 @@ function Task({ id }: { id: string }) {
                 ))
             )}
             <Button onClick={state.reload}>刷新任务状态</Button>
-            {d.status === 'running' && <Notice>模型正在出题。你可以稍后刷新查看结果。</Notice>}
+            {showPreview ? (
+              <Panel padded className="edu-stack">
+                <div role="status" className="edu-meta">
+                  {disconnected
+                    ? '预览暂未连接，任务仍以服务端状态为准。'
+                    : preview?.phase === 'review'
+                      ? `正在独立审核第 ${preview.round} 稿`
+                      : preview
+                        ? `正在生成第 ${preview.round} 稿`
+                        : '正在等待模型返回第一段内容'}
+                </div>
+                {preview?.text && (
+                  <>
+                    <div className="edu-meta">模型草稿原文 · 尚未审核</div>
+                    <pre className="edu-content max-h-80 overflow-auto whitespace-pre-wrap break-words" aria-live="off">
+                      {preview.text}
+                    </pre>
+                    {preview.truncated && <div className="edu-meta">预览已达显示上限，最终题稿仍会完整校验。</div>}
+                  </>
+                )}
+              </Panel>
+            ) : d.status === 'running' && <Notice>任务正在运行。你可以刷新查看结果。</Notice>}
           </Panel>
         </Page>
       )}

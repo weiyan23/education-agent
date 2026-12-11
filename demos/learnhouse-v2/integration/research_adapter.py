@@ -154,7 +154,7 @@ class ResearchAdapter:
                  *, env_file: Optional[Path] = None,
                  transport: Callable = subprocess_transport, fixture_transport: bool = False,
                  timeout_seconds: int = 600, repository: Path = REPOSITORY,
-                 interpreter: Path = INTERPRETER):
+                 interpreter: Path = INTERPRETER, stream_generation: bool = False):
         """Constructor configuration belongs to deployment code, never a request.
 
         current_context must recheck current object permissions and version/epoch.
@@ -174,6 +174,7 @@ class ResearchAdapter:
         self.current_context = current_context
         self.transport = transport
         self.fixture_transport = fixture_transport
+        self.stream_generation = stream_generation
         self.timeout = timeout_seconds
         source_files = [self.repository / name for name in SCRIPTS.values()]
         for module in ("profiling", "generation", "recommendation", "submissions"):
@@ -325,6 +326,8 @@ class ResearchAdapter:
         argv += ["--max-calls", str(calls if calls is not None else LIMITS[operation])]
         if mode == "execute":
             argv.append("--execute")
+            if operation == "generate" and self.stream_generation:
+                argv.append("--stream-preview")
         return argv
 
     def _artifacts(self, operation, snapshot, job, job_dir):

@@ -182,7 +182,8 @@ def run_real_candidate(storage, active, *, actor_id, course_id, job_id, snapshot
                                       max_calls, datetime.now(timezone.utc) + timedelta(minutes=2))
     try:
         adapter = ResearchAdapter(storage, lambda *_: CurrentContext(0, 1, active()),
-                                  repository=REPOSITORY, interpreter=Path(sys.executable), env_file=env_file)
+                                  repository=REPOSITORY, interpreter=Path(sys.executable), env_file=env_file,
+                                  stream_generation=True)
         result = adapter.run("generate", principal, snapshot, job, mode="execute",
                              max_calls=max_calls, authorization=authorization)
         if result.status != "needs_review" or result.model_connection != "response_received":

@@ -92,23 +92,37 @@ class GenerationCandidateTests(unittest.TestCase):
                                        source_text="课程材料包含边界判断", source_id="source-v1",
                                        source_hash="source-sha", source_kind="real_student")
         config = self.storage / "mock.env"
-        config.write_text("ZZZ_API_KEY=FAKE\nZZZ_BASE_URL=https://offline.invalid\nZZZ_MODEL=offline-model\n")
+        config.write_text("ZZZ_API_KEY=FAKE\nZZZ_BASE_URL=https://offline.invalid\nZZZ_MODEL=offline-model\n"
+                          "ZZZ_MAX_CALLS=1\nZZZ_GENERATION_MAX_CALLS=8\n")
         responses = _FixtureResponses(DIMENSIONS)
         requests = []
         prompts = []
 
-        def fake_chat(url, key, payload, timeout):
+        def fake_chat(url, key, payload, timeout, *, on_delta=None):
             messages = payload["messages"]
             job = json.loads(messages[-1]["content"])
             requests.append(job)
             prompts.append(messages[0]["content"])
             stage = "review_question" if job["candidate"] is not None else "generate_question"
             output = responses.complete_validated(stage, messages, lambda _: None)
-            return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(output)}}]}
+            self.assertTrue(payload["stream"])
+            serialized = json.dumps(output)
+            if stage == "generate_question":
+                self.assertIsNotNone(on_delta)
+                on_delta(serialized[:30])
+                preview_file = self.storage / "real-job" / "output" / "live-draft.json"
+                preview = json.loads(preview_file.read_text(encoding="utf-8"))
+                self.assertEqual(preview["phase"], "draft")
+                self.assertEqual(preview["text"], serialized[:30])
+                on_delta(serialized[30:])
+            else:
+                self.assertIsNone(on_delta)
+            return {"choices": [{"finish_reason": "stop", "message": {"content": serialized}}]}
 
         def run_cli(argv, **options):
             self.assertEqual(argv[argv.index("--max-calls") + 1], "4")
             self.assertIn("--execute", argv)
+            self.assertIn("--stream-preview", argv)
             with patch.object(sys, "argv", argv[2:]), patch.object(generate_question, "send_chat", fake_chat):
                 with redirect_stdout(io.StringIO()):
                     generate_question.main()

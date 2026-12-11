@@ -43,7 +43,7 @@ responses = _FixtureResponses(DIMENSIONS)
 calls = []
 real_subprocess = subprocess.run
 
-def fake_chat(url, key, payload, timeout):
+def fake_chat(url, key, payload, timeout, *, on_delta=None):
     assert url == 'https://offline.invalid/chat/completions'
     messages = payload['messages']
     job = json.loads(messages[-1]['content'])

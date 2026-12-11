@@ -9,6 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from .retry_policy import retryable_transport
+from .chat_stream import read_chat_stream
 
 
 def read_env(path):
@@ -37,13 +38,16 @@ def model_config(settings, *, profiling=False, generation=False):
     return {'model': weak, 'stage_models': stages}
 
 
-def send_chat(url,key,payload,timeout):
+def send_chat(url,key,payload,timeout,*,on_delta=None):
     request=Request(url,data=json.dumps(payload).encode('utf-8'),
                     headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'},method='POST')
     with build_opener(NoRedirect).open(request,timeout=timeout) as response:
-        body=response.read().decode('utf-8')
-        try:result=json.loads(body)
-        except json.JSONDecodeError:result={'invalid_body':body}
+        if payload.get('stream'):
+            result=read_chat_stream(response, on_delta)
+        else:
+            body=response.read().decode('utf-8')
+            try:result=json.loads(body)
+            except json.JSONDecodeError:result={'invalid_body':body}
         if isinstance(result,dict):
             result['_http']={'status':response.status,'request_id':response.headers.get('x-request-id') or response.headers.get('request-id')}
         return result
@@ -70,7 +74,7 @@ def refusal_summary(parsed):
 
 
 class CachedChatClient:
-    def __init__(self,*,base_url,api_key,model,cache_dir,max_calls=12,max_tokens=1500,timeout=60,transport=send_chat,event_sink=None,stage_models=None):
+    def __init__(self,*,base_url,api_key,model,cache_dir,max_calls=12,max_tokens=1500,timeout=60,transport=send_chat,event_sink=None,stage_models=None,stream=False):
         parts=urlsplit(base_url)
         if parts.scheme!='https' or not parts.netloc or parts.username or parts.query or parts.fragment:
             raise ValueError('Use a plain HTTPS base URL without credentials or query')
@@ -87,6 +91,7 @@ class CachedChatClient:
         self.max_calls,self.max_tokens,self.timeout=max_calls,max_tokens,timeout
         self.transport=transport;self.events=[];self.calls=0
         self.event_sink=event_sink
+        self.stream=stream
 
     def model_for(self,stage):
         return self.stage_models.get(stage,self.model)
@@ -144,10 +149,15 @@ class CachedChatClient:
             raise ValueError('Expected prompt text or system/user message objects ending in user')
         selected_model=self.model_for(stage)
         payload={'model':selected_model,'messages':messages,
-                 'max_tokens':self.max_tokens,'stream':False}
+                 'max_tokens':self.max_tokens,'stream':self.stream}
         if selected_model in ('gpt-5.6-luna','gpt-5.6-terra'):
             payload['max_completion_tokens']=payload.pop('max_tokens')
             payload['reasoning_effort']='low'
+        if (urlsplit(self.url).hostname == 'api.deepseek.com'
+                and selected_model in ('deepseek-flash', 'deepseek-v4-pro')
+                and stage in ('generate_question', 'review_question')):
+            # These stages must return complete JSON within a bounded output budget.
+            payload['thinking'] = {'type': 'disabled'}
         identity={'adapter':'chat-v1','url':self.url,'stage':stage,'payload':payload}
         digest=hashlib.sha256(json.dumps(identity,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
         path=self.cache/(digest+'.json')
