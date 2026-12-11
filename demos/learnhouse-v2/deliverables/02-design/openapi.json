@@ -12381,6 +12381,10 @@
             "minimum": 1,
             "maximum": 10
           },
+          "confirm_paid": {
+            "type": "boolean",
+            "description": "教师确认本次模型调用可能计费。"
+          },
           "run_mode": {
             "type": "string",
             "enum": [
@@ -12467,6 +12471,10 @@
             "type": "integer",
             "minimum": 1,
             "description": "真实存在且在当前课程授权班级中的public.user.id；服务端稳定映射worker student_id，不得用教师ID或假学生替代。"
+          },
+          "confirm_paid": {
+            "type": "boolean",
+            "description": "教师确认本次模型调用可能计费。"
           },
           "run_mode": {
             "type": "string",
