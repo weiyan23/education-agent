@@ -201,13 +201,42 @@ class DemoTestBase(unittest.IsolatedAsyncioTestCase):
 class HandoffTests(DemoTestBase):
     # 正式登记、领取、真实 CLI、事务导入和学生推荐读取构成同一条流水线。
     async def test_end_to_end(self):
+        from jsonschema import Draft202012Validator
         with self.assertRaisesRegex(AdapterError,'TASK_NOT_CLAIMABLE'):
             await self.work('0.5')
         receipt = await self.work()
         view = (await self.client.get(self.base)).json()
+        research_status = (await self.client.get(self.base + '/research-status')).json()
+        Draft202012Validator({
+            **self.rt.b.SCHEMAS, '$ref': '#/components/schemas/RecommendationView',
+        }).validate(view)
+        Draft202012Validator({
+            **self.rt.b.SCHEMAS, '$ref': '#/components/schemas/ResearchRecommendationStatus',
+        }).validate(research_status)
         self.assertEqual(view['id'],receipt['recommendation_version_id'])
+        self.assertEqual(view['recommendation_version_id'], receipt['recommendation_version_id'])
+        self.assertEqual(view['task_id'], receipt['task_id'])
+        self.assertEqual(view['profile_version'], 1)
         self.assertEqual((view['state'],view['provenance']),('ready','simulated'))
         self.assertTrue(view['evidence_refs']['synthetic-e1'])
+        self.assertEqual(view['evidence_citations'], [{
+            'record_id': 'synthetic-e1',
+            'evidence_ids': view['evidence_refs']['synthetic-e1'],
+        }])
+        self.assertEqual(view['evidence_count'], 1)
+        self.assertEqual(view['reasoning']['display_reason'], view['reason'])
+        self.assertEqual(view['reasoning']['research_reason'], view['research_reason'])
+        self.assertNotEqual(view['reason'], view['research_reason'])
+        self.assertEqual(view['version_context']['recommendation_version_id'], view['id'])
+        self.assertEqual(view['version_context']['profile_version_id'], view['profile_version_id'])
+        self.assertEqual(view['version_context']['profile_version'], 1)
+        self.assertEqual(view['version_context']['task_id'], receipt['task_id'])
+        self.assertRegex(view['version_context']['context_sha256'], r'^[0-9a-f]{64}$')
+        self.assertRegex(view['version_context']['artifact_sha256'], r'^[0-9a-f]{64}$')
+        self.assertEqual(research_status['state'], 'succeeded')
+        self.assertEqual(research_status['task_id'], receipt['task_id'])
+        self.assertEqual(research_status['recommendation_version_id'], view['id'])
+        self.assertFalse(research_status['can_cancel'])
         self.assertIn(view['id'],view['items'][0]['open_api_path'])
         with self.assertRaisesRegex(AdapterError,'TASK_NOT_CLAIMABLE'):
             await self.work()
@@ -219,6 +248,9 @@ class HandoffTests(DemoTestBase):
         with patch.object(self.rt.ri,'import_result',AsyncMock(side_effect=PoolTimeout())):
             with self.assertRaisesRegex(AdapterError,'HANDOFF_PENDING'):
                 await self.work()
+        projected = (await self.client.get(self.base + '/research-status')).json()
+        self.assertEqual(projected['state'], 'handoff_pending')
+        self.assertTrue(projected['can_recover'])
         view = await self.status()
         self.assertEqual((view['error_code'],view['can_recover']),('HANDOFF_PENDING',True))
         recovered = (await self.command('recover',view)).json()
@@ -267,6 +299,34 @@ class HandoffTests(DemoTestBase):
             await self.work()
         self.assertEqual(self.pg.query('SELECT count(*) AS n FROM ea.recommendation_version')[0]['n'],0)
         self.assertEqual(self.sample.calls,1)
+
+    # 已导入的旧推荐遇到新画像时继续可审计，但列表明确失效且练习入口拒绝打开。
+    async def test_imported_recommendation_projects_profile_superseded(self):
+        receipt = await self.work()
+        current = (await self.client.get(self.base)).json()
+        binding = current['items'][0]['binding_id']
+        self.pg.run(self.pg.bind("""INSERT INTO ea.task_run(id,org_id,course_id,requested_by,operation,
+            idempotency_key,input_hash) VALUES(:base,1,10,:actor,'profile_update','next-view',repeat('a',64));
+            INSERT INTO ea.profile_version(org_id,course_id,student_id,version,previous_version_id,trigger_type,
+            trigger_event_key,task_id,method_kind,capability_status,method_version,provenance,evidence_manifest,input_hash)
+            SELECT org_id,course_id,student_id,2,id,'rebuild','next-view',:base,method_kind,capability_status,
+            method_version,provenance,evidence_manifest,input_hash FROM ea.profile_version WHERE version=1""",
+            dict(base=uuid4(),actor=self.actor.principal_id)))
+
+        stale = (await self.client.get(self.base)).json()
+        self.assertEqual(stale['id'], receipt['recommendation_version_id'])
+        self.assertEqual((stale['state'], stale['invalidation']['code']),
+                         ('stale', 'profile_superseded'))
+        self.assertEqual(stale['items'], [])
+        self.assertNotIn('evidence_refs', stale)
+        self.assertEqual(stale['evidence_citations'], [])
+        self.assertEqual(stale['version_context']['recommendation_version_id'], receipt['recommendation_version_id'])
+        self.assertEqual(stale['reasoning']['status'], 'stale')
+        opened = await self.client.get(
+            f"{self.base}/{receipt['recommendation_version_id']}/exercises/{binding}"
+        )
+        self.assertEqual(opened.status_code, 409)
+        self.assertEqual(opened.json()['detail']['code'], 'STALE_RECOMMENDATION')
 
     # 只有日志健康且没有可用结果时，worker 才将过期任务记为执行结果未知。
     async def test_expired_unsealed_is_unknown(self):

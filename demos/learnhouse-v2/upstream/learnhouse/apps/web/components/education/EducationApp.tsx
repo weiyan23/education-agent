@@ -182,7 +182,7 @@ function Tag({ value }: { value: any }) {
           ? 'success'
           : ['failed', 'reject', 'fail'].includes(value)
             ? 'danger'
-            : ['needs_review', 'pending', 'queued', 'open', 'stale'].includes(
+            : ['needs_review', 'pending', 'queued', 'running', 'handoff_pending', 'open', 'stale'].includes(
                   value
                 )
               ? 'warning'
@@ -2540,18 +2540,98 @@ function Submission({
   )
 }
 
-function ResearchSuggestion({ decision, profile }: { decision: D; profile: D }) {
+// 展示学生本人当前研究任务，并只开放服务端明确允许的取消或恢复操作。
+function ResearchRunStatus({
+  status,
+  busy,
+  onCommand,
+  onRefresh,
+}: {
+  status: D
+  busy: string
+  onCommand: (command: 'cancel' | 'recover') => void
+  onRefresh: () => void
+}) {
+  return (
+    <Panel padded className="edu-stack">
+      <div className="edu-inline justify-between">
+        <h2>研究推荐进度</h2>
+        <Tag value={status.state} />
+      </div>
+      <p>{status.reason}</p>
+      <p className="edu-small edu-muted">
+        画像版本 {status.profile_version}
+        {status.task_id && ` · 任务 ${String(status.task_id).slice(0, 8)}`}
+        {status.recommendation_version_id &&
+          ` · 推荐 ${String(status.recommendation_version_id).slice(0, 8)}`}
+      </p>
+      <div className="edu-inline">
+        {status.can_cancel && (
+          <Button disabled={!!busy} loading={busy === 'cancel'} onClick={() => onCommand('cancel')}>
+            取消本次研究推荐
+          </Button>
+        )}
+        {status.can_recover && (
+          <Button variant="primary" disabled={!!busy} loading={busy === 'recover'}
+            onClick={() => onCommand('recover')}>
+            交回已有结果
+          </Button>
+        )}
+        <Button disabled={!!busy} onClick={onRefresh} icon={<ArrowClockwise />}>刷新状态</Button>
+      </div>
+      {status.state === 'running' && (
+        <p className="edu-small edu-muted">页面会自动刷新；离开本页不会中断后台任务。</p>
+      )}
+    </Panel>
+  )
+}
+
+// 展示正式 B 推荐，并把历史失效、部分资源失效与当前可用状态明确区分。
+function ResearchSuggestion({
+  decision,
+  profile,
+  onRefresh,
+}: {
+  decision: D
+  profile: D
+  onRefresh: () => void
+}) {
   if (decision.state === 'stale')
-    return <Notice>画像依据已失效，请等待画像和推荐更新。</Notice>
-  const cited = new Set(Object.values(decision.evidence_refs || {}).flat())
+    return (
+      <Notice>
+        <div className="edu-stack">
+          <strong>这条推荐已失效</strong>
+          <span>{decision.reason || '画像或推荐依据已经变化，请读取最新建议。'}</span>
+          <span className="edu-small edu-muted">
+            旧推荐版本仍保留用于记录，但不能继续打开练习。
+          </span>
+          <div>
+            <Button onClick={onRefresh}>读取最新建议</Button>
+          </div>
+        </div>
+      </Notice>
+    )
+  const cited = new Set(
+    decision.evidence_citations?.length
+      ? decision.evidence_citations.flatMap((item: D) => item.evidence_ids || [])
+      : Object.values(decision.evidence_refs || {}).flat()
+  )
   const evidence = (profile.evidence || []).filter((e: D) => cited.has(e.id) && e.content_access === 'allowed')
   const prefix = `/courses/${decision.course_id}/students/${decision.student_id}/recommendations/${decision.id}/exercises/`
   return (
     <div className="edu-stack">
       <p className="edu-small edu-muted">
-        正式 B 推荐 · 画像版本 {profile.version} · {label(decision.provenance)}
+        正式 B 推荐 · 画像版本 {decision.version_context?.profile_version ?? profile.version}
+        {' · '}推荐版本 {String(decision.recommendation_version_id || decision.id).slice(0, 8)}
+        {' · '}{label(decision.provenance)}
       </p>
       <p>{decision.reason}</p>
+      {decision.research_reason && decision.research_reason !== decision.reason && (
+        <details>
+          <summary>查看研究模型的原始选择理由</summary>
+          <p className="edu-small edu-muted mt-2">{decision.research_reason}</p>
+        </details>
+      )}
       {decision.concept_ids?.length > 0 && <p>目标知识点：{decision.concept_ids.join('、')}</p>}
       {evidence.length > 0 ? (
         <div>
@@ -2565,6 +2645,12 @@ function ResearchSuggestion({ decision, profile }: { decision: D; profile: D }) 
       ) : <p className="edu-muted">暂无可展示的引用依据。</p>}
       {decision.state === 'insufficient_evidence' && <Notice>证据不足，本次未选择练习目标。</Notice>}
       {decision.state === 'no_content' && <Notice>已选定知识目标，暂时没有可访问的练习。</Notice>}
+      {decision.availability?.status === 'partial' && (
+        <Notice>
+          原推荐中的 {decision.availability.unavailable_count} 项练习已撤回、过期或不再有权访问，
+          当前仅显示仍然有效的练习。
+        </Notice>
+      )}
       {decision.state === 'ready' && (decision.items || []).filter((item: D) =>
         item.open_api_path === prefix + item.binding_id
       ).map((item: D) => (
@@ -2595,11 +2681,58 @@ function LearningState({
     rec = useRemote(
       `/courses/${course.course.id}/students/${studentId}/recommendations`
     ),
+    research = useRemote(role === 'student'
+      ? `/courses/${course.course.id}/students/${studentId}/recommendations/research-status`
+      : null),
     [evidence, setEvidence] = useState<D | null>(null),
     [error, setError] = useState(''),
     [support, setSupport] = useState(''),
     [busy, setBusy] = useState(false),
+    [researchBusy, setResearchBusy] = useState(''),
     [saved, setSaved] = useState(false)
+
+  // 任务仍在活动或等待交回时定时刷新，终态到达后自动停止轮询。
+  useEffect(() => {
+    if (research.loading || !['queued', 'running', 'handoff_pending'].includes(research.data?.state))
+      return
+    const timer = window.setTimeout(research.reload, 3000)
+    return () => window.clearTimeout(timer)
+  }, [research.data?.state, research.data?.updated_at, research.loading, research.reload])
+
+  // 研究任务成功后同步刷新画像与建议，避免状态已完成但仍显示旧推荐。
+  useEffect(() => {
+    if (research.data?.state === 'succeeded') {
+      state.reload()
+      rec.reload()
+    }
+  }, [research.data?.state, research.data?.task_id, state.reload, rec.reload])
+
+  // 使用状态投影中的执行代次和ETag提交取消或恢复，完成后重新读取服务端事实。
+  async function commandResearch(command: 'cancel' | 'recover') {
+    const current = research.data
+    if (!current?.task_id) return
+    setResearchBusy(command)
+    setError('')
+    try {
+      await api(`/tasks/${current.task_id}/commands`, {
+        method: 'POST',
+        etag: current.etag,
+        body: {
+          command,
+          expected_execution_epoch: current.execution_epoch,
+          reason: command === 'cancel' ? '学生从学习状态页取消本次研究推荐' : '学生交回已封存的推荐结果',
+        },
+      })
+      research.reload()
+      state.reload()
+      rec.reload()
+    } catch (e) {
+      setError((e as Error).message)
+      research.reload()
+    } finally {
+      setResearchBusy('')
+    }
+  }
   async function seeEvidence(id: string) {
     setError('')
     try {
@@ -2634,6 +2767,11 @@ function LearningState({
       setBusy(false)
     }
   }
+  // 同时刷新画像与推荐，避免用新画像继续展示旧推荐。
+  function refreshLearningData() {
+    state.reload()
+    rec.reload()
+  }
   return (
     <AsyncContent state={state}>
       {(d) => (
@@ -2643,6 +2781,12 @@ function LearningState({
             研究画像。没有证据的知识点保持“证据不足”。
           </Notice>
           {error && <Notice error>{error}</Notice>}
+          {role === 'student' && (
+            <AsyncContent state={research}>
+              {(status) => <ResearchRunStatus status={status} busy={researchBusy}
+                onCommand={commandResearch} onRefresh={research.reload} />}
+            </AsyncContent>
+          )}
           <Panel padded>
             <div className="edu-inline justify-between mb-4">
               <h2>知识点记录</h2>
@@ -2705,7 +2849,8 @@ function LearningState({
                   if (decision.strategy === 'none')
                     return <Notice>{decision.reason || '暂无学习建议。'}</Notice>
                   if (decision.strategy === 'research_B')
-                    return <ResearchSuggestion decision={decision} profile={d} />
+                    return <ResearchSuggestion decision={decision} profile={d}
+                      onRefresh={refreshLearningData} />
                   if (decision.strategy !== 'course_rule')
                     return <Notice>当前页面尚未接入此推荐来源。</Notice>
                   return (

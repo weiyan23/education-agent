@@ -9,6 +9,7 @@ from uuid import UUID
 
 from recommendation.comparison import relation_handoff
 from recommendation_input import demo_path, exercise_lookup_path, prepare_versioned_context
+from recommendation_presentation import build_student_recommendation_reason
 from research_adapter import AdapterError, _digest
 
 
@@ -105,9 +106,19 @@ def read_result(storage, task, profile, actor_id):
     if report["status"] != row[0] or not report.get("recommendation_id"):
         raise AdapterError("INVALID_RESULT")
     decision = report["decision"]
+    research_reason = decision["reason"]
+    display_reason = research_reason
+    if decision["decision"] == 'recommend':
+        try:
+            display_reason = build_student_recommendation_reason(
+                decision["concept_ids"], research_profile, catalog
+            )
+        except ValueError as exc:
+            raise AdapterError('INVALID_RESEARCH_PROFILE_CONTEXT') from exc
     return {"research_decision_id": report["recommendation_id"], "run_id": report["run_id"],
             "decision": decision["decision"], **relation_handoff(prepared["context"], decision),
-            "reason": decision["reason"], "concept_ids": decision["concept_ids"],
+            "reason": display_reason, "research_reason": research_reason,
+            "concept_ids": decision["concept_ids"],
             "research_evidence_ids": decision["evidence_ids"], "uncertainties": decision["uncertainties"],
             "artifact_sha256": digest, "context_sha256": report["context_sha256"],
             "model_connection": result["model_connection"], "prompt_version": report.get("prompt_version"),

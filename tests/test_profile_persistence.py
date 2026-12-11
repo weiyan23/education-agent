@@ -247,10 +247,11 @@ class TestProfileVersionPersistenceAndPipeline(unittest.TestCase):
         with SQLiteProfileVersionStore(self.db_path) as store:
             pipe = ProfileEventPipeline(store, client=client, catalog=self.catalog)
             # 1. 初次提交与评分生效
-            pipe.ingest_and_apply(self._code_submission_event('sub_01', 'k_sub_01', self.ts1))
+            first = pipe.ingest_and_apply(self._code_submission_event('sub_01', 'k_sub_01', self.ts1))
             rec_before = export_profile_for_recommendation_from_store(store, 'stu_1', 'course_java', org_id='org_1')
             self.assertTrue(rec_before['is_eligible_for_recommendation'])
             self.assertEqual(rec_before['version'], 1)
+            self.assertEqual(rec_before['profile_version_id'], first['version_record']['version_id'])
 
             # 2. 教师改分事件到来且先冻结（暂缓重建），确认推荐立刻被阻断
             rec_id = 'submission:' + fingerprint(['stu_1', 'sub_01'])
@@ -403,6 +404,9 @@ class TestV2PostgresBridgeAndCLI(unittest.TestCase):
             self.assertEqual(ver['method_kind'], 'rule_statistics')
             ea_states = profiling_bridge.map_states_to_ea_uuids(ver['states'], {kp_uuid: kp_uuid})
             self.assertEqual(ea_states[kp_uuid]['state'], 'unknown')
+            blocked = export_profile_for_recommendation_from_store(store, '100', '10', org_id='1')
+            self.assertFalse(blocked['is_eligible_for_recommendation'])
+            self.assertEqual(blocked['status'], 'research_profile_required')
 
         # 使用 Mock Async DB 验证 PostgreSQL 适配 SQL 调用顺序与参数
         executed_calls = []
@@ -428,7 +432,7 @@ class TestV2PostgresBridgeAndCLI(unittest.TestCase):
                 capability_status='not_connected',
                 method_version='effective-grade-statistics-v1',
                 provenance='demo',
-                evidence_ids=['ev-uuid-1'],
+                evidence_ids=['22222222-2222-2222-2222-222222222222'],
                 ea_states=ea_states,
             )
         )
@@ -437,6 +441,223 @@ class TestV2PostgresBridgeAndCLI(unittest.TestCase):
         self.assertIn('pg_advisory_xact_lock', executed_calls[0][0])
         self.assertIn('INSERT INTO ea.task_run', executed_calls[1][0])
         self.assertIn('INSERT INTO ea.profile_version', executed_calls[2][0])
+
+    # 验证完整研究画像写入内容寻址文件、数据库 UUID 和画像完成事件。
+    def test_research_profile_handoff_writes_content_hashes_and_uuid_mappings(self):
+        kp_uuid = '11111111-1111-1111-1111-111111111111'
+        evidence_uuid = '22222222-2222-2222-2222-222222222222'
+        catalog = {
+            'version': 'java-test-v1',
+            'concepts': {'java.condition': '条件判断'},
+            'prerequisites': [],
+            'associations': [],
+            'relation_sources': {},
+        }
+        profile = {
+            'student_id': '100',
+            'course_id': '10',
+            'status': 'completed',
+            'failed_steps': [],
+            'is_active': True,
+            'is_eligible_for_recommendation': True,
+            'method_kind': 'research_prototype',
+            'capability_status': 'connected',
+            'provenance': 'real',
+            'model_id': 'fake-profiling-model',
+            'prompt_version': 'profile-test-v1',
+            'concepts': catalog['concepts'],
+            'evidence': [{
+                'record_id': 'submission:one',
+                'evidence_id': 'local-evidence-one',
+                'student_id': '100',
+                'problem_id': 'problem-one',
+            }],
+            'observations': [{
+                'concept_id': 'java.condition',
+                'evidence_id': 'submission:one',
+                'student_id': '100',
+                'kind': 'model_inference',
+                'status': 'Bad',
+                'description': '边界分支遗漏。',
+            }],
+            'summaries': {
+                'java.condition': {
+                    'evaluation': '边界分支需要复核。',
+                    'kind': 'model_inference',
+                    'counts': {'Bad': 1},
+                    'evidence_ids': ['submission:one'],
+                }
+            },
+            'states': {
+                'java.condition': {
+                    'state': 'bad',
+                    'evidence_ids': ['local-evidence-one'],
+                    'reason': '边界分支需要复核。',
+                }
+            },
+            'exposed_issues': [{
+                'record_id': 'submission:one',
+                'evidence_id': 'local-evidence-one',
+                'concept_code': 'java.condition',
+                'status': 'Bad',
+                'description': '边界分支遗漏。',
+            }],
+        }
+        executed_calls = []
+
+        async def fake_execute(sql, **params):
+            executed_calls.append((sql.strip(), params))
+
+        async def fake_one(sql, **params):
+            return None
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            inserted = asyncio.run(
+                profiling_bridge.persist_research_profile_to_ea(
+                    fake_execute,
+                    fake_one,
+                    org_id=1,
+                    course_id=10,
+                    student_id=100,
+                    trigger_type='grade_effective',
+                    trigger_event_key='grade:research-one',
+                    trigger_grade_id='33333333-3333-3333-3333-333333333333',
+                    service_principal_id='44444444-4444-4444-4444-444444444444',
+                    method_version='profile-test-v1',
+                    provenance='real',
+                    exported_profile=profile,
+                    catalog=catalog,
+                    code_to_uuid={'java.condition': kp_uuid},
+                    evidence_id_by_record={'submission:one': evidence_uuid},
+                    input_store=tmpdir,
+                    goal_concept_ids=['java.condition'],
+                    requirements=['优先练习边界条件。'],
+                )
+            )
+            fields = json.loads(inserted['research_fields'])
+            states = json.loads(inserted['states'])
+            manifest = json.loads(inserted['evidence_manifest'])
+            stored_profile = json.loads(
+                (Path(tmpdir) / f"{inserted['profile_sha256']}.json").read_text(encoding='utf-8')
+            )
+            stored_catalog = json.loads(
+                (Path(tmpdir) / f"{inserted['catalog_sha256']}.json").read_text(encoding='utf-8')
+            )
+
+        self.assertEqual(len(executed_calls), 4)
+        self.assertIn('INSERT INTO ea.outbox_event', executed_calls[3][0])
+        ready_event = json.loads(executed_calls[3][1]['payload'])
+        self.assertEqual(ready_event['profile_version_id'], inserted['id'])
+        self.assertEqual(ready_event['profile_sha256'], inserted['profile_sha256'])
+        self.assertEqual(ready_event['catalog_sha256'], inserted['catalog_sha256'])
+        self.assertEqual(ready_event['method_kind'], 'research_prototype')
+        self.assertEqual(stored_profile['profile_version_id'], inserted['id'])
+        self.assertNotIn('version_id', stored_profile)
+        self.assertEqual(stored_profile['evidence'][0]['evidence_id'], evidence_uuid)
+        self.assertEqual(stored_profile['exposed_issues'][0]['knowledge_point_id'], kp_uuid)
+        self.assertEqual(stored_catalog, catalog)
+        self.assertEqual(manifest, [{'record_id': 'submission:one', 'evidence_id': evidence_uuid}])
+        self.assertEqual(states[kp_uuid]['evidence_ids'], [evidence_uuid])
+        self.assertEqual(fields['recommendation_input']['profile_sha256'], inserted['profile_sha256'])
+        self.assertEqual(fields['recommendation_input']['catalog_sha256'], inserted['catalog_sha256'])
+        self.assertEqual(fingerprint(stored_profile), inserted['profile_sha256'])
+        self.assertEqual(fingerprint(stored_catalog), inserted['catalog_sha256'])
+
+    # 验证同一研究记录覆盖多个知识点时，每个知识点均绑定独立数据库证据 UUID。
+    def test_research_profile_handoff_maps_shared_record_per_concept(self):
+        condition_uuid = '11111111-1111-1111-1111-111111111111'
+        loop_uuid = '22222222-2222-2222-2222-222222222222'
+        condition_evidence_uuid = '33333333-3333-3333-3333-333333333333'
+        loop_evidence_uuid = '44444444-4444-4444-4444-444444444444'
+        catalog = {
+            'version': 'java-shared-v1',
+            'concepts': {'java.condition': '条件判断', 'java.loop': '循环'},
+            'prerequisites': [],
+            'associations': [],
+            'relation_sources': {},
+        }
+        profile = {
+            'student_id': '100',
+            'course_id': '10',
+            'status': 'completed',
+            'failed_steps': [],
+            'is_active': True,
+            'is_eligible_for_recommendation': True,
+            'method_kind': 'research_prototype',
+            'capability_status': 'connected',
+            'provenance': 'real',
+            'model_id': 'fake-profiling-model',
+            'prompt_version': 'profile-shared-v1',
+            'concepts': catalog['concepts'],
+            'evidence': [{
+                'record_id': 'submission:shared',
+                'evidence_id': 'local-shared',
+                'student_id': '100',
+                'problem_id': 'problem-shared',
+            }],
+            'observations': [],
+            'summaries': {},
+            'states': {
+                'java.condition': {'state': 'bad', 'evidence_ids': ['local-shared']},
+                'java.loop': {'state': 'good', 'evidence_ids': ['local-shared']},
+            },
+            'exposed_issues': [{
+                'record_id': 'submission:shared',
+                'concept_code': 'java.condition',
+                'status': 'Bad',
+                'description': '条件分支遗漏。',
+            }],
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            handoff = profiling_bridge.prepare_research_profile_handoff(
+                profile,
+                catalog,
+                input_store=tmpdir,
+                profile_version_id='55555555-5555-5555-5555-555555555555',
+                version=1,
+                course_id=10,
+                student_id=100,
+                code_to_uuid={
+                    'java.condition': condition_uuid,
+                    'java.loop': loop_uuid,
+                },
+                evidence_id_by_record={
+                    'submission:shared': {
+                        'java.condition': condition_evidence_uuid,
+                        'java.loop': loop_evidence_uuid,
+                    }
+                },
+                method_version='profile-shared-v1',
+                provenance='real',
+            )
+
+        self.assertEqual(
+            handoff['ea_states'][condition_uuid]['evidence_ids'], [condition_evidence_uuid]
+        )
+        self.assertEqual(handoff['ea_states'][loop_uuid]['evidence_ids'], [loop_evidence_uuid])
+        self.assertEqual(
+            handoff['profile']['evidence'][0]['evidence_ids'],
+            [condition_evidence_uuid, loop_evidence_uuid],
+        )
+        self.assertEqual(
+            handoff['profile']['exposed_issues'][0]['evidence_id'], condition_evidence_uuid
+        )
+        self.assertEqual(
+            handoff['evidence_manifest'],
+            [
+                {
+                    'record_id': 'submission:shared',
+                    'evidence_id': condition_evidence_uuid,
+                    'concept_code': 'java.condition',
+                },
+                {
+                    'record_id': 'submission:shared',
+                    'evidence_id': loop_evidence_uuid,
+                    'concept_code': 'java.loop',
+                },
+            ],
+        )
 
     def test_cli_manage_profile_store_smoke(self):
         with tempfile.TemporaryDirectory() as tmpdir:
