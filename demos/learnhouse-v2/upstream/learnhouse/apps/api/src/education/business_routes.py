@@ -214,10 +214,13 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
     if v['processing_state']!='ready' or v['archived_at']:fail('SOURCE_NOT_READY',409,'只能使用已就绪且未归档的资料')
     selected=await policy(db,actor,course_id,data['policy_version_id']);rules=b.policy_rules(selected)
     await concepts(db,actor,course_id,data['knowledge_point_ids'])
-    if data['mode'] not in rules['allowed_generation_modes']:fail('GENERATION_MODE_DISABLED',403,'课程策略禁止此生成方式')
+    engine = 'research_generator' if data['mode'] == 'course_generator' else data['mode']
+    if data['mode'] == 'course_generator' and v['kind'] not in ('source_text', 'lesson'):
+        fail('INVALID_SOURCE_TEXT',422,'请选择教材或课程讲义作为来源')
+    if engine not in rules['allowed_generation_modes']:fail('GENERATION_MODE_DISABLED',403,'课程策略禁止此生成方式')
     if data['budget_limit']>rules['maximum_task_budget']:fail('POLICY_BUDGET_EXCEEDED',422)
-    if data['mode']=='research_generator':
-        await require_course(db,actor,course_id,action='content.generate',student_id=data['target_student_id'])
+    if engine == 'research_generator':
+        await require_course(db,actor,course_id,action='content.generate',student_id=data.get('target_student_id'))
         if data.get('run_mode') == 'execute':
             env_file = b.generation_env_file()
             if not env_file:
@@ -257,7 +260,12 @@ async def generate_research(course_id, request, actor, db, data, course, source,
     task = str(uuid4())
     targets = {}
     snapshot = None
-    student_id = f"v2-{actor.org_id}-{data['target_student_id']}"
+    course_scope = data.get('mode') == 'course_generator'
+    student_id = None if course_scope else f"v2-{actor.org_id}-{data['target_student_id']}"
+    resource_kind = data.get('resource_kind', 'exercise')
+    difficulty = data.get('difficulty', 'standard')
+    course_options = {'scope': 'course', 'resource_kind': resource_kind, 'difficulty': difficulty} if course_scope else {}
+    difficulty_label = {'foundation': '基础', 'standard': '标准', 'challenge': '挑战'}[difficulty] if course_scope else None
     mode = data['run_mode']
     operation = 'generation.' + mode
 
@@ -285,7 +293,9 @@ async def generate_research(course_id, request, actor, db, data, course, source,
                 snapshot = build_real_snapshot(
                     student_id=student_id, targets=targets, requirement=data['requirement'],
                     source_text=source['content'].get('body_text',''), source_id=str(source['id']),
-                    source_hash=source['content_hash'], source_kind='real_student',
+                    source_hash=source['content_hash'], source_kind='course_material' if course_scope else 'real_student',
+                    course_id=str(course_id) if course_scope else None, resource_kind=resource_kind,
+                    difficulty_label=difficulty_label,
                 )
             except CandidateError as exc:
                 fail(str(exc),422,'请选择受支持的 Java 知识点及有效的文本资料')
@@ -293,7 +303,7 @@ async def generate_research(course_id, request, actor, db, data, course, source,
     async def reserve():
         await prepare()
         inputs = {'mode':'research_generator','run_mode':mode,'source_version_id':str(source['id']),
-                  'policy_version_id':data['policy_version_id'],'max_calls':data['max_calls']}
+                  'policy_version_id':data['policy_version_id'],'max_calls':data['max_calls'], **course_options}
         await b.execute(db,'''INSERT INTO ea.task_run
             (id,org_id,course_id,requested_by,operation,idempotency_key,input_hash,input_refs,status,
              attempt_count,max_attempts,budget_limit,lease_until)
@@ -316,12 +326,13 @@ async def generate_research(course_id, request, actor, db, data, course, source,
                                            current_scope, snapshot=snapshot, env_file=env_file,
                                            max_calls=data['max_calls'], **common)
         return await asyncio.to_thread(run_fixture_candidate, demo / '.runtime' / 'generation-fixtures',
-                                       current_scope, student_id=student_id, requirement=data['requirement'], **common)
+                                       current_scope, student_id=student_id, requirement=data['requirement'],
+                                       resource_kind=resource_kind, difficulty_label=difficulty_label, **common)
 
     async def authorize_generation(db):
         active_actor = await require_current_actor(db, actor)
         await current_policy(db,active_actor,course_id,data['policy_version_id'])
-        await require_course(db,active_actor,course_id,action='content.generate',student_id=data['target_student_id'])
+        await require_course(db,active_actor,course_id,action='content.generate',student_id=data.get('target_student_id'))
         if not current_scope():
             fail('GENERATION_SCOPE_CHANGED',409,'生成配置已失效')
         latest = await b.resource_version(db,active_actor,source['id'],'content.read')
@@ -338,13 +349,13 @@ async def generate_research(course_id, request, actor, db, data, course, source,
             completed_at=now(),updated_at=now(),result_refs=CAST(:refs AS jsonb) WHERE id=:id''',
             id=task,refs=b.canonical(refs))
         await b.execute(db,'''INSERT INTO ea.resource(id,org_id,course_id,kind,title,owner_id)
-            VALUES(:id,:org,:course,'exercise',:title,:actor)''',
+            VALUES(:id,:org,:course,:kind,:title,:actor)''',
             id=resource,org=actor.org_id,course=course_id,actor=actor.principal_id,
-            title=candidate.versions[-1].content['title'])
+            title=candidate.versions[-1].content['title'],kind=resource_kind)
         for index, version in enumerate(candidate.versions):
             await content_valid(db,active_actor,course_id,version.content,version.restricted)
             manifest = {'provenance':candidate.provenance,'model_called':not fixture,
-                        'artifact_sha256':candidate.artifact_hash,'question_sha256':version.question_hash}
+                        'artifact_sha256':candidate.artifact_hash,'question_sha256':version.question_hash, **course_options}
             await b.execute(db,'''INSERT INTO ea.resource_version
                 (id,resource_id,org_id,course_id,version,previous_version_id,source_version_id,policy_version_id,
                  generation_task_id,content,restricted_content,content_hash,processing_state,generation_mode,
@@ -790,7 +801,12 @@ async def recommend(course_id:int,student_id:int,request:Request,actor=Depends(r
         decision = await ri.read_decision(db, actor, course_id, student_id)
         if decision is not None:
             return decision
-    return await b.recommendations(db,actor,course_id,student_id)
+    result = await b.recommendations(db,actor,course_id,student_id)
+    if actor.role == 'teacher':
+        gap = await ri.teacher_bank_gap(db, actor, course_id, student_id, result['profile_version_id'])
+        if gap:
+            result['bank_gap'] = gap
+    return result
 
 
 # 返回学生本人当前画像对应的正式 B 任务状态，不返回模型输入、回答或内部日志。

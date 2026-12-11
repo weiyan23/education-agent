@@ -99,7 +99,7 @@ class PaidAuthorization:
 
 @dataclass(frozen=True)
 class Snapshot:
-    student_id: str
+    student_id: Optional[str]
     catalog: dict
     allowed_concept_ids: tuple[str, ...]
     source_kind: str
@@ -108,6 +108,14 @@ class Snapshot:
     requirements: tuple[str, ...] = ()
     profile: Optional[dict] = None
     records: tuple[dict, ...] = ()
+    course_id: Optional[str] = None
+    resource_kind: str = "exercise"
+
+    def identity_fields(self):
+        fields = asdict(self)
+        if self.course_id is None:
+            del fields["course_id"], fields["resource_kind"]
+        return fields
 
     @classmethod
     def from_mapping(cls, data: Mapping) -> "Snapshot":
@@ -192,7 +200,7 @@ class ResearchAdapter:
     def input_fingerprint(operation: str, principal: Principal, snapshot: Snapshot,
                           job: JobContext, max_calls: Optional[int]) -> str:
         return _digest({"operation": operation, "actor": principal.actor_id,
-                        "course": principal.course_id, "snapshot": asdict(snapshot),
+                        "course": principal.course_id, "snapshot": snapshot.identity_fields(),
                         "job": asdict(job), "max_calls": max_calls})
 
     def _current(self, principal, operation, snapshot, job):
@@ -204,15 +212,24 @@ class ResearchAdapter:
         _require(operation in SCRIPTS, "UNSUPPORTED_OPERATION")
         _require(isinstance(principal, Principal) and isinstance(snapshot, Snapshot)
                  and isinstance(job, JobContext), "TRUSTED_CONTEXT_REQUIRED")
-        for value in (principal.actor_id, principal.course_id, snapshot.student_id, job.job_id):
+        for value in (principal.actor_id, principal.course_id, job.job_id):
             _identifier(value)
         _require(isinstance(job.idempotency_key, str) and 1 <= len(job.idempotency_key) <= 256,
                  "INVALID_IDEMPOTENCY_KEY")
         _require(type(job.epoch) is int and type(job.expected_version) is int
                  and job.epoch >= 0 and job.expected_version >= 0, "INVALID_CONTEXT_VERSION")
-        _require(operation in principal.operations and snapshot.student_id in principal.subject_ids,
-                 "OUTSIDE_TRUSTED_SCOPE")
-        _require(snapshot.source_kind in ("real_student", "historical_student", "test_fixture", "demo_grade"),
+        _require(operation in principal.operations, "OUTSIDE_TRUSTED_SCOPE")
+        if snapshot.course_id is not None:
+            _require(operation == "generate" and snapshot.course_id == principal.course_id
+                     and snapshot.student_id is None and not principal.subject_ids
+                     and snapshot.profile is None and not snapshot.records
+                     and snapshot.source_kind in ("course_material", "test_fixture")
+                     and snapshot.resource_kind in ("exercise", "lesson"), "OUTSIDE_TRUSTED_SCOPE")
+        else:
+            _identifier(snapshot.student_id)
+            _require(snapshot.student_id in principal.subject_ids and snapshot.source_kind != "course_material"
+                     and snapshot.resource_kind == "exercise", "OUTSIDE_TRUSTED_SCOPE")
+        _require(snapshot.source_kind in ("real_student", "historical_student", "test_fixture", "demo_grade", "course_material"),
                  "INVALID_SOURCE_KIND")
         if snapshot.source_kind == "demo_grade":
             from recommendation.context import GRADE_PROFILE_KIND
@@ -309,7 +326,11 @@ class ResearchAdapter:
         else:
             argv += ["--catalog", str(catalog)]
         if operation in ("generate", "recommend"):
-            argv += ["--student", snapshot.student_id, "--scope", *snapshot.allowed_concept_ids]
+            if snapshot.course_id is not None:
+                argv += ["--course-id", snapshot.course_id, "--resource-kind", snapshot.resource_kind]
+            else:
+                argv += ["--student", snapshot.student_id]
+            argv += ["--scope", *snapshot.allowed_concept_ids]
             if operation == "generate":
                 argv += ["--targets", *snapshot.target_concept_ids]
             elif snapshot.goal_concept_ids:
@@ -348,6 +369,8 @@ class ResearchAdapter:
         if operation == "generate":
             _require(report.get("schema") == "generation-result-v1"
                      and report.get("student_id") == snapshot.student_id
+                     and report.get("course_id") == snapshot.course_id
+                     and report.get("resource_kind", "exercise") == snapshot.resource_kind
                      and report.get("ready_for_student") is False
                      and report.get("execution_status") == "completed"
                      and report.get("status") in ("needs_review", "needs_split", "rejected"), "INVALID_RESULT")
@@ -435,7 +458,8 @@ class ResearchAdapter:
         raw = path.read_bytes()
         _require(hashlib.sha256(raw).hexdigest() == artifact.sha256, "ARTIFACT_MISMATCH")
         result = json.loads(raw)
-        _require(result.get("student_id") == snapshot.student_id, "ARTIFACT_MISMATCH")
+        _require(result.get("student_id") == snapshot.student_id and result.get("course_id") == snapshot.course_id
+                 and result.get("resource_kind", "exercise") == snapshot.resource_kind, "ARTIFACT_MISMATCH")
         self._current(principal, "generate", snapshot, job)
         return result
 

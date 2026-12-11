@@ -60,7 +60,7 @@ const capabilityNames: Record<string, string> = {
   code_execution: '代码沙箱评测',
 }
 const operationNames: Record<string, string> = {
-  generate: '练习准备',
+  generate: '课程备课',
   projection: '学习统计更新',
   evaluate: '作答评价',
   profile: '学习画像更新',
@@ -440,7 +440,7 @@ export default function EducationApp() {
             ['/courses', '我的课程', Books],
             [
               courseId ? `/courses/${courseId}/generate` : '/courses',
-              '练习准备',
+              '课程备课',
               NotePencil,
             ],
             [
@@ -725,7 +725,7 @@ function Home({
                   </h2>
                   <p>
                     {role === 'teacher'
-                      ? '为班级准备练习，检查内容后发布。学生提交后，可以查看评分、处理复核，并跟进学习状态。'
+                      ? '为班级准备课程资源，检查内容后发布。学生提交后，可以查看评分、处理复核，并跟进学习状态。'
                       : '课程资料、待办作业和反馈保存在同一个学习空间。你可以随时回到自己的提交记录。'}
                   </p>
                   <Link
@@ -817,7 +817,7 @@ function Course({
       ? [
           ['overview', '课程概览'],
           ['resources', '内容资料'],
-          ['generate', '练习准备'],
+          ['generate', '课程备课'],
           ['assignments', '作业与批阅'],
           ['learners', '学习状态'],
           ['settings', '课程设置'],
@@ -910,7 +910,7 @@ function Course({
                     className={buttonClass('secondary', 'sm')}
                     href={pathFor(role, `/courses/${id}/generate`)}
                   >
-                    准备练习
+                    准备课程资源
                   </Link>
                 )}
               </div>
@@ -1151,6 +1151,7 @@ function Generator({
   course: D
   notify: (s: string) => void
 }) {
+  const executeCapability = d.capabilities?.find((value: D) => value.key === 'generation_execute')
   const router = useRouter(),
     sources = (d.resources || []).filter(
       (r: D) => r.kind === 'source_text' || r.kind === 'lesson'
@@ -1160,27 +1161,23 @@ function Generator({
       '练习 Java 布尔表达式、条件判断与短路求值。'
     ),
     [selected, setSelected] = useState<string[]>(
-      (d.knowledge_points || []).map((x: D) => x.id)
+      (d.knowledge_points || []).filter((point: D) =>
+        !executeCapability || executeCapability.concept_codes?.includes(point.code)).map((point: D) => point.id)
     ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [generationMode, setGenerationMode] = useState('rule_template'),
-    [targetStudent, setTargetStudent] = useState(''),
+    [generationMode, setGenerationMode] = useState(executeCapability ? 'execute' : 'rule_template'),
+    [resourceKind, setResourceKind] = useState('exercise'),
+    [difficulty, setDifficulty] = useState('standard'),
     [confirmed, setConfirmed] = useState(false),
     [budgetLimit, setBudgetLimit] = useState(''),
     [maxCalls, setMaxCalls] = useState(8)
   const fixtureMode = generationMode === 'fixture'
   const executeMode = generationMode === 'execute'
-  const executeCapability = d.capabilities?.find((value: D) => value.key === 'generation_execute')
   const fixtureCapability = d.capabilities?.some((value: D) => value.key === 'generation_fixture')
   const eligibleTargets = (d.knowledge_points || []).filter(
     (point: D) => executeMode ? executeCapability?.concept_codes?.includes(point.code) : point.code === 'java.condition'
   )
-  const students = Array.from(new Map<number, D>(
-    (d.classes || []).flatMap((group: D) =>
-      (group.members || []).map((member: D): [number, D] => [member.user_id, member])
-    )
-  ).values())
   async function generate(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -1191,7 +1188,7 @@ function Generator({
         etag: d.etag,
         body: {
           ...((fixtureMode || executeMode)
-            ? { mode: 'research_generator', run_mode: generationMode, target_student_id: Number(targetStudent),
+            ? { mode: 'course_generator', run_mode: generationMode, resource_kind: resourceKind, difficulty,
                 max_calls: fixtureMode ? 4 : maxCalls, ...(executeMode ? { confirm_paid: confirmed } : {}) }
             : { mode: 'rule_template' }),
           source_version_id: source,
@@ -1202,7 +1199,7 @@ function Generator({
           max_attempts: 1,
         },
       })
-      notify(executeMode ? '已提交出题任务' : fixtureMode ? '合成候选已生成，请审核后发布' : '规则练习已生成，请检查后发布')
+      notify(executeMode ? '已提交课程资源生成任务' : fixtureMode ? '合成候选已生成，请审核后发布' : '规则练习已生成，请检查后发布')
       if (task.result_refs?.resource_id)
         router.push(
           pathFor('teacher', `/resources/${task.result_refs.resource_id}`)
@@ -1218,9 +1215,9 @@ function Generator({
     <div className="edu-split">
       <Panel padded>
         <form className="edu-form" onSubmit={generate}>
-          <h2>准备一份练习</h2>
+          <h2>按课程资料备课</h2>
           <p className="edu-muted">
-            选择课程资料与目标知识点，生成待检查的练习。
+            选择教材、知识点和教学目标，生成讲义或配套练习，审核后可发布给班级。
           </p>
           {(fixtureCapability || executeCapability) && (
             <Field label="生成方式">
@@ -1235,19 +1232,26 @@ function Generator({
               }}>
                 <option value="rule_template">规则模板</option>
                 {fixtureCapability && <option value="fixture">研究生成联调（合成样例）</option>}
-                {executeCapability && <option value="execute">模型生成 Java 练习</option>}
+                {executeCapability && <option value="execute">模型生成课程资源</option>}
               </select>
             </Field>
           )}
           {(fixtureMode || executeMode) && (
-            <Field label={fixtureMode ? '联调学生' : '目标学生'}>
-              <select className={INPUT} value={targetStudent} onChange={(e) => setTargetStudent(e.target.value)} required>
-                <option value="">请选择联调学生</option>
-                {students.map((student) => (
-                  <option key={student.user_id} value={student.user_id}>{student.display_name}</option>
-                ))}
-              </select>
-            </Field>
+            <>
+              <Field label="资源类型">
+                <select className={INPUT} value={resourceKind} onChange={(e) => setResourceKind(e.target.value)}>
+                  <option value="exercise">配套练习</option>
+                  <option value="lesson">讲义与讲解例题</option>
+                </select>
+              </Field>
+              <Field label="难度">
+                <select className={INPUT} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+                  <option value="foundation">基础</option>
+                  <option value="standard">标准</option>
+                  <option value="challenge">挑战</option>
+                </select>
+              </Field>
+            </>
           )}
           <Field label="来源资料">
             <select
@@ -1286,7 +1290,7 @@ function Generator({
               ))}
             </div>
           </fieldset>
-          <Field label="练习要求">
+          <Field label="教学目标与要求">
             <textarea
               className={TEXTAREA}
               value={requirement}
@@ -1303,12 +1307,12 @@ function Generator({
                   onChange={(e) => { setBudgetLimit(e.target.value); setConfirmed(false) }} />
               </Field>
               <Field label="模型请求次数上限">
-                <input className={INPUT} type="number" min={1} max={8} required value={maxCalls}
+                <input className={INPUT} type="number" min={2} max={8} required value={maxCalls}
                   onChange={(e) => { setMaxCalls(Number(e.target.value)); setConfirmed(false) }} />
               </Field>
               <label className="edu-inline">
                 <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} required />
-                我确认本次出题会发送所选资料和练习要求给模型，供应商可能计费。
+                我确认本次备课会发送所选资料和教学要求给模型，供应商可能计费。
               </label>
             </>
           )}
@@ -1318,10 +1322,10 @@ function Generator({
               variant="primary"
               type="submit"
               loading={busy}
-              disabled={!source || !selected.length || (fixtureMode && (!targetStudent || selected.length !== 1)) ||
-                (executeMode && (!targetStudent || !confirmed || !budgetLimit))}
+              disabled={!source || !selected.length || (fixtureMode && selected.length !== 1) ||
+                (executeMode && (!confirmed || !budgetLimit))}
             >
-              {executeMode ? '提交模型出题' : fixtureMode ? '生成合成候选' : '生成规则练习'}
+              {executeMode ? '提交课程资源生成任务' : fixtureMode ? '生成合成候选' : '生成规则练习'}
             </Button>
           </div>
         </form>
@@ -1331,9 +1335,9 @@ function Generator({
           <ListChecks size={25} />
           <h3>本次生成方式</h3>
         </div>
-        <p>固定 Java 判断题模板</p>
+        <p>{executeMode ? '按教材和教学目标生成' : fixtureMode ? '固定响应的课程样例' : '固定 Java 判断题模板'}</p>
         <p className="edu-small edu-muted">
-          结果由规则产生，不调用语言模型。生成后仍需完成内容检查和班级发布。
+          {executeMode || fixtureMode ? '讲义发布后可阅读。练习发布并布置后，推荐系统可按画像匹配给学生。' : '规则模板生成两道布尔判断题。'}
         </p>
         <Notice>
           {executeCapability || fixtureCapability
@@ -2846,6 +2850,12 @@ function LearningState({
                         </Button>
                       </Notice>
                     )
+                  if (role === 'teacher' && decision.bank_gap) {
+                    const labels = decision.bank_gap.concept_ids.map((code: string) =>
+                      course.knowledge_points?.find((point: D) => point.code === code)?.label || code)
+                    return <Notice>本次推荐选题时，学生可做的练习中没有覆盖「{labels.join('、')}」的题目。
+                      请先检查现有练习的发布范围和作业时间。需要新题时，可到课程备课中补充，审核后发布并布置。</Notice>
+                  }
                   if (decision.strategy === 'none')
                     return <Notice>{decision.reason || '暂无学习建议。'}</Notice>
                   if (decision.strategy === 'research_B')
@@ -3187,7 +3197,7 @@ function Task({ id }: { id: string }) {
             <div className="edu-inline">
               <Tag value={d.status} />
               <span>
-                {d.operation === 'generate' ? '练习准备' : d.operation}
+                {d.operation === 'generate' ? '课程备课' : d.operation}
               </span>
             </div>
             <div className="edu-meta">
@@ -3599,7 +3609,7 @@ function Admin({
 }
 const actionNames: Record<string, string> = {
   'content.read': '阅读课程内容',
-  'content.generate': '准备练习',
+  'content.generate': '准备课程资源',
   'content.edit': '编辑课程内容',
   'content.review': '审核内容',
   'content.publish': '发布内容',

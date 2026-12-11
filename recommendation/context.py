@@ -273,6 +273,24 @@ def prepare_context(catalog, *, student_id, allowed_concept_ids, goal_concept_id
     return context
 
 
+def build_course_request(catalog, course_id, scope, targets, requirements, resource_kind='exercise'):
+    """Build a course-owned teaching request from public curriculum inputs."""
+    concepts = _catalog(catalog)
+    allowed = _ids(scope, 'teacher scope', allowed=concepts, nonempty=True)
+    targets = _ids(targets, 'course targets', allowed=allowed, nonempty=True)
+    if not _text(course_id) or resource_kind not in ('lesson', 'exercise'):
+        raise ValueError('Course and supported resource kind required')
+    if not requirements or any(not _text(item) for item in requirements):
+        raise ValueError('Course teaching requirements required')
+    return {
+        'schema': 'generation-request-v1', 'target_source': 'explicit_selection',
+        'course_id': course_id, 'resource_kind': resource_kind, 'catalog_version': catalog['version'],
+        'allowed_concept_ids': allowed, 'target_concept_ids': targets,
+        'concept_context': {key: {'definition': concepts[key]} for key in targets},
+        'requirements': list(requirements), 'selection_reason': '教师为课程备课',
+    }
+
+
 def build_generation_request(context, *, selected_concept_ids, reason, evidence_ids=(),
                              selection_origin='explicit_selection'):
     """Package supplied targets with their actual selection provenance."""

@@ -116,7 +116,7 @@ API 的 `evaluation_state`、`pipeline`、`runtime_capability_status`、推荐 `
 
 ### 研究生成与现有适配器的精确桥接
 
-`GenerationRequest` 是 `ResearchGenerationRequest | RuleGenerationRequest`，不能用一个缺学生身份的通用payload调用旧研究接口。研究模式要求 `target_student_id` 为真实存在的课程内授权学生（public.user.id整数），服务端映射稳定 worker student_id 并记录在 task_run.input_refs；禁止教师ID代替学生、构造假学生ID或接受浏览器直接指定worker身份。`knowledge_point_ids` 至少1项、去重且全部同课程，服务端映射固定catalog版本中的code；不能把UUID直接当研究概念。requirement长度为1–4000字符，映射Snapshot.requirements单元素tuple；非空targets映射target_concept_ids。
+`GenerationRequest` 包含 `CourseGenerationRequest`、`ResearchGenerationRequest` 和 `RuleGenerationRequest`。教师备课页面使用 `course_generator`，按教材版本、知识点、教学要求、难度和资源类型生成课程讲义或练习草稿，提交时不传学生标识。讲义审核发布后可供阅读，练习发布并布置后进入该学生可用的推荐范围。学生推荐只匹配已有练习。原有个体研究接口仍独立校验学生范围，不能用一个缺学生身份的通用payload调用旧研究接口。研究模式要求 `target_student_id` 为真实存在的课程内授权学生（public.user.id整数），服务端映射稳定 worker student_id 并记录在 task_run.input_refs；禁止教师ID代替学生、构造假学生ID或接受浏览器直接指定worker身份。`knowledge_point_ids` 至少1项、去重且全部同课程，服务端映射固定catalog版本中的code；不能把UUID直接当研究概念。requirement长度为1–4000字符，映射Snapshot.requirements单元素tuple；非空targets映射target_concept_ids。
 
 `max_calls` 必须为1–8，指实际模型请求次数（包括步骤重试）；队列 `max_attempts` 与金额/配置单位 `budget_limit` 分别限制，不可互换。研究 `run_mode` 默认preview；preview与execute不得共用job或幂等键升级。execute仅在服务端持有匹配job、actor、operation、完整input_fingerprint、max_calls、期限的受信 `PaidAuthorization` 时执行，浏览器不能提交授权对象/令牌/paid=true。该41项API不提供签发付费执行授权的接口；本轮没有真实授权，不能因为教学权限或预算字段非零自动调用模型。
 

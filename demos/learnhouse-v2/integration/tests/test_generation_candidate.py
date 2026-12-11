@@ -84,13 +84,24 @@ class GenerationCandidateTests(unittest.TestCase):
                                 source_id="source", source_hash="hash", source_kind="real_student")
 
     def test_real_execution_projects_cli_results_and_reuses_the_same_job(self):
+        self.check_execution()
+
+    def test_course_lecture_with_no_student_uses_the_cli_and_review(self):
+        self.check_execution("lesson")
+
+    def test_course_exercise_with_no_student_uses_the_cli_and_review(self):
+        self.check_execution("exercise")
+
+    def check_execution(self, course_kind=None):
         import generate_question
         from generation.workflow import DIMENSIONS
 
         targets = {"java.condition": "course-point"}
-        snapshot = build_real_snapshot(student_id="student-1", targets=targets, requirement="练习结冰阈值",
+        snapshot = build_real_snapshot(student_id=None if course_kind else "student-1", targets=targets, requirement="练习结冰阈值",
                                        source_text="课程材料包含边界判断", source_id="source-v1",
-                                       source_hash="source-sha", source_kind="real_student")
+                                       source_hash="source-sha", source_kind="course_material" if course_kind else "real_student",
+                                       course_id="course" if course_kind else None, resource_kind=course_kind or "exercise",
+                                       difficulty_label="基础" if course_kind else None)
         config = self.storage / "mock.env"
         config.write_text("ZZZ_API_KEY=FAKE\nZZZ_BASE_URL=https://offline.invalid\nZZZ_MODEL=offline-model\n"
                           "ZZZ_MAX_CALLS=1\nZZZ_GENERATION_MAX_CALLS=8\n")
@@ -138,6 +149,21 @@ class GenerationCandidateTests(unittest.TestCase):
         self.assertEqual(len(requests), 4)
         report_path = self.storage / "real-job" / "output" / "generation.json"
         report = json.loads(report_path.read_text(encoding="utf-8"))
+        if course_kind:
+            self.assertNotIn("student_id", report)
+            self.assertEqual(report["course_id"], "course")
+            for job in requests:
+                request = job["request"]
+                self.assertEqual(request["resource_kind"], course_kind)
+                self.assertFalse({"student_id", "profile", "evidence", "question_usage"} & request.keys())
+                self.assertIn("教学难度：基础", request["requirements"])
+            final = candidate.versions[-1]
+            if course_kind == "lesson":
+                self.assertIn("样例解析", final.content["body_text"])
+                self.assertEqual((final.content["questions"], final.restricted["answers"]), ([], []))
+            else:
+                self.assertEqual(final.content["questions"][0]["type"], "code_text")
+                self.assertNotIn("public class Main", json.dumps(final.content))
         self.assertIn("skill_selection", report)
         selection = report["skill_selection"]
         self.assertEqual(selection["profile"], "numeric-checked-v1")

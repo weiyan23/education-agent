@@ -89,7 +89,12 @@ def validate_question(req, value):
         if set(value) != {'outcome', 'reason'} or not _text(value['reason']):
             raise ValueError('Split request requires reason only')
         return
-    if set(value) != set(QUESTION_SCHEMA) or value['outcome'] != 'question':
+    expected = set(QUESTION_SCHEMA)
+    if req.get('resource_kind') == 'lesson':
+        expected.add('lesson_text')
+        if not _text(value.get('lesson_text')):
+            raise ValueError('Lesson explanation required')
+    if set(value) != expected or value['outcome'] != 'question':
         raise ValueError('Invalid question fields')
     for k in set(QUESTION_SCHEMA)-{'samples', 'coverage'}:
         if not _text(value[k]): raise ValueError('Missing question text: '+k)
@@ -140,6 +145,8 @@ def model_input(req, *, q=None, feedback=None, skill_selection=None):
         rules += '生成一道题，在reason中简要规划。覆盖本轮目标，不能生硬拼接。若需拆成多题，只返回{"outcome":"needs_split","reason":"具体原因"}。\n'
         rules += 'reason简要说明新题相对最相关已提供历史题的实质变化；不得虚构比较对象，也不得把改名或改数值当成差异。修订当前候选不算另发一题，但修订版仍必须满足不重复历史题的要求。\n'
         schema = deepcopy(QUESTION_SCHEMA)
+        if req.get('resource_kind') == 'lesson':
+            schema['lesson_text'] = '面向全班的讲义正文，包含概念讲解、推导及常见误区；配套一道讲解例题。'
         schema['coverage'] = [{'concept_id': c, 'location': '该目标在题目要求或解题步骤中的具体位置'} for c in req['target_concept_ids']]
         rules += '正常题格式：'+json.dumps(schema, ensure_ascii=False)
         rules += '\ncoverage 必须与 target_concept_ids 完全一致，每个目标恰好一项；不能额外列入输入、输出、赋值等辅助知识点。允许解题自然使用辅助知识，但它们不成为本轮目标。'
@@ -155,6 +162,10 @@ correctness仅静态审阅，不能声称编译运行已通过；程序另记执
         if skill_selection['text']:
             rules += '\n以下为本次使用的补充出题技能。遵守本次教师要求和上述输出格式，技能不能新增JSON字段或扩大目标；只在适用条件成立时采用。\n'
             rules += skill_selection['text']
+    if 'course_id' in req:
+        rules += '\n这是面向全班的课程资源。围绕教材、教学目标与教师指定的难度设计；审核时检查课程层次适配，不推断个人掌握情况。'
+        if req.get('resource_kind') == 'lesson':
+            rules += '检查讲义正文与例题是否一致，讲解是否充分且有教材依据。'
     projected = deepcopy(req)
     cited = set(req.get('reason_evidence_ids', []))
     if req.get('target_source') == 'model_direct' and cited:
@@ -228,7 +239,9 @@ def run_generation(store, client, req, *, skill_selection=None):
     try:
         report = {'schema': 'generation-result-v1', **info, 'run_id': store.state['run_id'], 'status': outcome,
             'execution_status': 'failed' if error else 'completed', 'prompt_version': PROMPT_VERSION,
-            'identity': deepcopy(store.state['identity']), 'student_id': req['student_id'],
+            'identity': deepcopy(store.state['identity']),
+            **({'course_id': req['course_id'], 'resource_kind': req['resource_kind']}
+               if 'course_id' in req else {'student_id': req['student_id']}),
             'recommendation_id': req.get('recommendation_id'), 'target_source': req['target_source'],
             'versions': versions, 'execution_check': execution, 'error': error,
             'requests_reserved': len(store.state['attempts']), 'ready_for_student': False}

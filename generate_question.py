@@ -7,7 +7,7 @@ from pathlib import Path
 from profiling.api_client import CachedChatClient, read_env, send_chat, model_config
 from profiling.run_store import RunStore, RecordedTransport, atomic_json, fingerprint
 from recommendation.history import load_usage_history
-from recommendation.context import prepare_context, build_generation_request
+from recommendation.context import prepare_context, build_generation_request, build_course_request
 from generation.workflow import PROMPT_VERSION, generation_call_limit, load_recommendation, run_generation, validate_request
 from generation.live_preview import LivePreview
 from generation.skills import DEFAULT_SKILL_PROFILE, load_skill_selection, profile_options
@@ -19,7 +19,10 @@ def main():
     parser.add_argument('--catalog', type=Path, default=Path('config/java-basics.json'))
     parser.add_argument('--profile', type=Path)
     parser.add_argument('--usage-history', type=Path, help='Explicit question-usage-sources-v1 manifest')
-    parser.add_argument('--student')
+    audience = parser.add_mutually_exclusive_group()
+    audience.add_argument('--student')
+    audience.add_argument('--course-id')
+    parser.add_argument('--resource-kind', choices=('exercise', 'lesson'), default='exercise')
     parser.add_argument('--scope', nargs='+')
     parser.add_argument('--targets', nargs='+')
     parser.add_argument('--requirement', action='append', default=[])
@@ -47,7 +50,14 @@ def main():
     def read(path, name):
         data = path.read_bytes(); inputs[name] = {'file': str(path), 'sha256': hashlib.sha256(data).hexdigest()}
         return json.loads(data.decode('utf-8-sig'))
-    if args.recommendation_run:
+    if args.resource_kind == 'lesson' and not args.course_id:
+        parser.error('Lesson generation requires course scope')
+    if args.course_id:
+        if args.profile or args.usage_history or args.recommendation_run:
+            parser.error('Course preparation accepts only course materials and teaching goals')
+        req = build_course_request(read(args.catalog, 'catalog'), args.course_id, args.scope,
+                                   args.targets, args.requirement, args.resource_kind)
+    elif args.recommendation_run:
         if args.student or args.scope or args.targets or args.profile or args.requirement or args.usage_history:
             parser.error('Use either an unchanged recommendation run or explicit teacher inputs')
         req = load_recommendation(args.recommendation_run)

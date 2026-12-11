@@ -172,7 +172,7 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_mapping_applies_eligibility_and_strips_internal_attempt_details(self):
         now = datetime(2026, 11, 26, tzinfo=timezone.utc)
-        row = {'binding_id': 'binding', 'resource_version_id': 'resource',
+        row = {'binding_id': 'binding', 'resource_version_id': 'resource', 'knowledge_point_ids': {'java.condition':'kp'},
                'publication_event_id': 'publication', '_opens_at': now-timedelta(days=2),
                '_due_at': now-timedelta(days=1), '_max_attempts': 1, '_checked_at': now,
                '_attempts': [], '_grants': [{'id': 'grant', 'starts_at': now-timedelta(hours=1),
@@ -182,6 +182,12 @@ class AvailabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['state'], 'ready')
         self.assertEqual(result['items'][0]['start_option']['resubmission_grant_id'], 'grant')
         self.assertFalse(any(key.startswith('_') for key in result['items'][0]))
+        business.one.return_value = {'id':'profile', 'states':{'kp':{'state':'bad'}}}
+        business.rows.return_value = [
+            dict(deepcopy(row), binding_id=name, _difficulty=level, _practiced=practiced)
+            for name, level, practiced in [('done','foundation',True), ('hard','challenge',False), ('easy','foundation',False)]]
+        ranked = await mapping.resolve_exercises(None, self.actor, 10, ['java.condition'])
+        self.assertEqual([item['binding_id'] for item in ranked['items']], ['easy','hard','done'])
         row['_grants'][0]['revoked_at'] = now
         business.rows.return_value = [row]
         result = await mapping.resolve_exercises(None, self.actor, 10, ['java.condition'])

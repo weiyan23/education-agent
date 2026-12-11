@@ -8539,13 +8539,17 @@
           },
           {
             "$ref": "#/components/schemas/RuleGenerationRequest"
+          },
+          {
+            "$ref": "#/components/schemas/CourseGenerationRequest"
           }
         ],
         "discriminator": {
           "propertyName": "mode",
           "mapping": {
             "research_generator": "#/components/schemas/ResearchGenerationRequest",
-            "rule_template": "#/components/schemas/RuleGenerationRequest"
+            "rule_template": "#/components/schemas/RuleGenerationRequest",
+            "course_generator": "#/components/schemas/CourseGenerationRequest"
           }
         }
       },
@@ -11018,6 +11022,23 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "bank_gap": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "concept_ids"
+            ],
+            "properties": {
+              "concept_ids": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "仅教师可见。当前画像的推荐在选题时缺少可用练习的知识目标。"
+          },
           "id": {
             "anyOf": [
               {
@@ -12316,6 +12337,88 @@
           "request_id",
           "etag"
         ]
+      },
+      "CourseGenerationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy_version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "knowledge_point_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "mode": {
+            "const": "course_generator"
+          },
+          "requirement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "budget_limit": {
+            "type": "number",
+            "minimum": 0
+          },
+          "max_attempts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "run_mode": {
+            "type": "string",
+            "enum": [
+              "fixture",
+              "execute"
+            ]
+          },
+          "max_calls": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8,
+            "description": "研究模型请求次数总上限，含逻辑步骤重试；与task_run.max_attempts(队列次数)和budget_limit(金额/配置单位)不同。"
+          },
+          "resource_kind": {
+            "type": "string",
+            "enum": [
+              "exercise",
+              "lesson"
+            ],
+            "default": "exercise"
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "foundation",
+              "standard",
+              "challenge"
+            ],
+            "default": "standard"
+          }
+        },
+        "required": [
+          "source_version_id",
+          "policy_version_id",
+          "knowledge_point_ids",
+          "mode",
+          "requirement",
+          "budget_limit",
+          "max_attempts",
+          "max_calls",
+          "run_mode"
+        ],
+        "description": "教师按课程资料版本、知识点、难度和教学目标生成待审核的讲义或练习。execute 需要教师确认可能计费。"
       },
       "ResearchGenerationRequest": {
         "type": "object",

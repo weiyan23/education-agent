@@ -195,10 +195,13 @@ class GenerationAuthorizationTests(unittest.IsolatedAsyncioTestCase):
             guard.start()
             self.addCleanup(guard.stop)
 
-    async def queue(self, max_calls=4):
+    async def queue(self, max_calls=4, course_scope=False):
         data = dict(target_student_id=22, run_mode='execute', policy_version_id='policy-v1',
                     knowledge_point_ids=['knowledge-v1'], requirement='Synthetic exercise',
                     max_calls=max_calls, budget_limit=1, max_attempts=1)
+        if course_scope:
+            data.pop('target_student_id')
+            data.update(mode='course_generator', resource_kind='lesson', difficulty='foundation')
         request = SimpleNamespace(headers={'idempotency-key': 'synthetic-once'})
         await self.namespace['generate_research'](7, request, self.actor, self.db, data, {}, self.source,
             env_file=self.env_file, background_tasks=SimpleNamespace(add_task=self.jobs.append))
@@ -222,6 +225,12 @@ class GenerationAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.db.status, 'succeeded')
         self.assertEqual(len(self.db.resources), 1)
         self.assertEqual(self.db.identity_checks, 2)
+
+    async def test_course_preparation_needs_no_student_membership(self):
+        self.db.student_active = False
+        await self.queue(course_scope=True)
+        await self.jobs[0]()
+        self.assertEqual((self.calls, self.db.status), (1, 'succeeded'))
 
     async def test_disabled_after_queue_never_dispatches(self):
         await self.queue()

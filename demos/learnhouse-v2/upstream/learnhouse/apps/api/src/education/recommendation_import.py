@@ -221,6 +221,28 @@ async def _decision_row(db, actor, course, student, version):
                        event=EVENT, org=actor.org_id, course=course, student=student)
 
 
+async def teacher_bank_gap(db, actor, course, student, profile_id):
+    """Return only the knowledge targets that had no matching exercise at selection time."""
+    if actor.role != 'teacher' or not profile_id:
+        return None
+    await require_course(db, actor, course, action='profile.read', student_id=student)
+    decision = await _decision_row(db, actor, course, student, None)
+    if not decision or str(decision['profile_version_id']) != str(profile_id):
+        return None
+    selection = decision['payload']
+    if selection['decision'] == 'insufficient_evidence' or selection['resources'] or not selection['concept_ids']:
+        return None
+    profile = await b.one(db, """SELECT * FROM ea.profile_version
+        WHERE org_id=:org AND course_id=:course AND student_id=:student
+        ORDER BY version DESC LIMIT 1""", org=actor.org_id, course=course, student=student)
+    if not profile or str(profile['id']) != str(profile_id):
+        return None
+    _, live = await evidence_scope(db, profile)
+    if set(live) != {str(entry['evidence_id']) for entry in profile['evidence_manifest']}:
+        return None
+    return {'concept_ids': selection['concept_ids']}
+
+
 # 将不可变交接中的证据映射转换为稳定、可排序且不包含正文的响应结构。
 def _evidence_citations(snapshot):
     citations = []

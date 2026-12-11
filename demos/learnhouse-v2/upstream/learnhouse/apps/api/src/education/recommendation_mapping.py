@@ -54,7 +54,7 @@ async def resolve_exercises(db, actor, course_id, concept_ids, *, binding_id=Non
     if not concept_ids or any(not isinstance(code, str) or not code.strip() for code in concept_ids):
         fail('INVALID_KNOWLEDGE_POINTS', 422)
     current = await b.one(db, """
-        SELECT id FROM ea.profile_version
+        SELECT id,states FROM ea.profile_version
         WHERE org_id=:org AND course_id=:course AND student_id=:student
         ORDER BY version DESC LIMIT 1
     """, org=actor.org_id, course=course_id, student=actor.user_id)
@@ -75,6 +75,10 @@ async def resolve_exercises(db, actor, course_id, concept_ids, *, binding_id=Non
         )
         SELECT ab.id AS binding_id, ab.version AS binding_version, rec.id AS recipient_id,
                v.id AS resource_version_id, v.version AS resource_version, v.provenance,
+               v.source_manifest->>'difficulty' AS _difficulty,
+               EXISTS(SELECT 1 FROM ea.attempt prev WHERE prev.org_id=ab.org_id
+                   AND prev.course_id=ab.course_id AND prev.student_id=rec.student_id
+                   AND prev.resource_version_id=v.id AND prev.status='submitted') AS _practiced,
                ab.publication_event_id, COALESCE(ab.rules_snapshot->>'title',r.title) AS title,
                (SELECT jsonb_object_agg(code,id) FROM targets) AS knowledge_point_ids,
                ab.opens_at AS _opens_at, ab.due_at AS _due_at,
@@ -108,6 +112,7 @@ async def resolve_exercises(db, actor, course_id, concept_ids, *, binding_id=Non
         ORDER BY ab.id
     """, org=actor.org_id, course=course_id, student=actor.user_id, classes=classes,
         targets=targets, target_count=len(targets), binding=binding_id)
+    states = (current or {}).get('states') or {}
     usable = []
     for item in items:
         option = attempt_option(**{key: item.pop('_' + key) for key in (
@@ -123,6 +128,13 @@ async def resolve_exercises(db, actor, course_id, concept_ids, *, binding_id=Non
         item['open_api_path'] = (
             f"/courses/{course_id}/recommendation-exercises/{item['binding_id']}?{query}"
         )
-        usable.append(item)
+        levels = {states.get(str(point), {}).get('state', 'unknown').lower()
+                  for point in item['knowledge_point_ids'].values()}
+        preferred = 'foundation' if 'bad' in levels else 'challenge' if levels == {'good'} else None
+        difficulty = item.pop('_difficulty', None)
+        mismatch = 0 if not preferred or preferred == difficulty else 1 if difficulty is None else 2
+        priority = (option['kind'] != 'resume', item.pop('_practiced', False), mismatch)
+        usable.append((priority, item))
+    usable = [item for _, item in sorted(usable, key=lambda entry: entry[0])]
     return b.clean({'state': 'ready' if usable else 'no_content',
                     'profile_version_id': baseline, 'concept_ids': targets, 'items': usable})

@@ -38,7 +38,6 @@ def test_policy(policy):
 accounts = json.loads((demo / '.runtime/demo-accounts.local.json').read_text())
 course = accounts['objects']['courses'][0]
 teacher = next(a for a in accounts['accounts'] if a['key'] == 'teacher_a')
-student = next(a for a in accounts['accounts'] if a['key'] == 'student_a')
 responses = _FixtureResponses(DIMENSIONS)
 calls = []
 real_subprocess = subprocess.run
@@ -77,9 +76,9 @@ with TemporaryDirectory() as tmp:
             assert any(c['key'] == 'generation_execute' for c in view['capabilities']), view.get('capabilities')
             source = next(r for r in view['resources'] if r['kind'] == 'source_text')
             point = next(p for p in view['knowledge_points'] if p['code'] == 'java.condition')
-            payload = dict(mode='research_generator', run_mode='execute', source_version_id=source['id'],
+            payload = dict(mode='course_generator', run_mode='execute', source_version_id=source['id'],
                            policy_version_id=view['policy_version_id'], knowledge_point_ids=[point['id']],
-                           target_student_id=student['user_id'], requirement='offline smoke 真实入口',
+                           resource_kind='exercise', difficulty='foundation', requirement='offline smoke 真实入口',
                            budget_limit=1, max_attempts=1, max_calls=4)
             from uuid import uuid4
             headers = {**origin, 'If-Match': view['etag'], 'Idempotency-Key': 'qa-live-offline-'+uuid4().hex}

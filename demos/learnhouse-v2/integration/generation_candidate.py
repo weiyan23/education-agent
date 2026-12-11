@@ -30,7 +30,8 @@ class Candidate:
     provenance: str = "simulated"
 
 
-def build_real_snapshot(*, student_id, targets, requirement, source_text, source_id, source_hash, source_kind):
+def build_real_snapshot(*, student_id, targets, requirement, source_text, source_id, source_hash, source_kind,
+                        course_id=None, resource_kind="exercise", difficulty_label=None):
     catalog = json.loads((REPOSITORY / "config" / "java-basics.json").read_text(encoding="utf-8"))
     if not targets or not set(targets).issubset(catalog["concepts"]):
         raise CandidateError("UNKNOWN_RESEARCH_CONCEPT")
@@ -40,7 +41,8 @@ def build_real_snapshot(*, student_id, targets, requirement, source_text, source
     catalog.update(prerequisites=[], associations=[], relation_sources={})
     return Snapshot(
         student_id, catalog, tuple(targets), source_kind, tuple(targets),
-        requirements=(requirement, f"课程资料（版本 {source_id}，哈希 {source_hash}）：\n{source_text}"),
+        course_id=course_id, resource_kind=resource_kind,
+        requirements=(requirement, *((f"教学难度：{difficulty_label}",) if difficulty_label else ()), f"课程资料（版本 {source_id}，哈希 {source_hash}）：\n{source_text}"),
     )
 
 
@@ -76,6 +78,8 @@ class _FixtureResponses:
                 "explanation": "比较输入与阈值，等于阈值时进入 HOT 分支。",
                 "coverage": [{"concept_id": "java.condition", "location": "阈值条件判断"}],
             }
+            if json.loads(prompt[-1]["content"])["request"].get("resource_kind") == "lesson":
+                result["lesson_text"] = "条件分支根据比较结果选择路径。温度等于阈值时应进入包含等号的分支。"
         else:
             failed = self.draft_number == 1
             result = {"question_sha256": json.loads(prompt[-1]["content"])["question_sha256"],
@@ -113,11 +117,16 @@ def _project(question, review, question_hash, targets, source_id, source_hash, p
             for check in review["checks"]
         ),
     }
+    if "lesson_text" in question:
+        content["body_text"] = "\n\n".join((question["lesson_text"], "例题", question["statement"],
+                                            "样例解析", samples, "解题思路", question["explanation"]))
+        content["questions"] = []
+        restricted["answers"] = []
     return CandidateVersion(content, restricted, question_hash, review)
 
 
 def run_fixture_candidate(storage, active, *, actor_id, course_id, student_id, job_id,
-                          targets, requirement, source_id, source_hash):
+                          targets, requirement, source_id, source_hash, resource_kind="exercise", difficulty_label=None):
     if set(targets) != {"java.condition"}:
         raise CandidateError("FIXTURE_TARGET_UNSUPPORTED")
     (generate, validate_question, validate_review, dimensions, Store, fingerprint,
@@ -126,13 +135,20 @@ def run_fixture_candidate(storage, active, *, actor_id, course_id, student_id, j
     catalog["concepts"] = {code: catalog["concepts"][code] for code in targets}
     catalog.update(prerequisites=[], associations=[], relation_sources={})
     target_ids = tuple(targets)
-    principal = Principal(actor_id, course_id, frozenset({student_id}), frozenset(target_ids), frozenset({"generate"}))
+    principal = Principal(actor_id, course_id, frozenset({student_id}) if student_id is not None else frozenset(), frozenset(target_ids), frozenset({"generate"}))
     snapshot = Snapshot(student_id, catalog, target_ids, "test_fixture", target_ids,
-                        requirements=(requirement, f"资料版本 {source_id}，哈希 {source_hash}"))
+                        course_id=course_id if student_id is None else None, resource_kind=resource_kind,
+                        requirements=(requirement, *((f"教学难度：{difficulty_label}",) if difficulty_label else ()), f"资料版本 {source_id}，哈希 {source_hash}"))
     job = JobContext(job_id, job_id, 0, 1)
-    context = prepare(catalog, student_id=student_id, allowed_concept_ids=list(target_ids),
-                      goal_concept_ids=list(target_ids), requirements=list(snapshot.requirements), profile=None)
-    request = build(context, selected_concept_ids=list(target_ids), reason="教师直接指定目标与要求")
+    if student_id is None:
+        from recommendation.context import build_course_request
+        request = build_course_request(catalog, course_id, list(target_ids), list(target_ids),
+                                       list(snapshot.requirements), resource_kind)
+    else:
+        context = prepare(catalog, student_id=student_id, allowed_concept_ids=list(target_ids),
+                          goal_concept_ids=list(target_ids), requirements=list(snapshot.requirements), profile=None)
+        request = build(context, selected_concept_ids=list(target_ids), reason="教师直接指定目标与要求")
+
 
     def fixture_transport(argv, *, cwd, timeout):
         output = Path(argv[argv.index("--output") + 1])
@@ -151,14 +167,14 @@ def run_fixture_candidate(storage, active, *, actor_id, course_id, student_id, j
         report = adapter.read_generation(principal, snapshot, job, artifact)
         if report["request_sha256"] != fingerprint(request):
             raise CandidateError("ARTIFACT_MISMATCH")
-        return _candidate(report, artifact.sha256, targets, source_id, source_hash, "simulated")
+        return _candidate(report, artifact.sha256, targets, source_id, source_hash, "simulated", resource_kind)
     except AdapterError as error:
         raise CandidateError(error.code) from error
 
 
-def _candidate(report, artifact_hash, targets, source_id, source_hash, provenance):
+def _candidate(report, artifact_hash, targets, source_id, source_hash, provenance, resource_kind="exercise"):
     _, validate_question, validate_review, _, _, fingerprint, _, _ = _workflow()
-    request = {"target_concept_ids": list(targets)}
+    request = {"target_concept_ids": list(targets), "resource_kind": resource_kind}
     versions = []
     for version in report["versions"]:
         question, review = version["question"], version["review"]
@@ -174,7 +190,7 @@ def _candidate(report, artifact_hash, targets, source_id, source_hash, provenanc
 
 def run_real_candidate(storage, active, *, actor_id, course_id, job_id, snapshot,
                        targets, source_id, source_hash, env_file, max_calls):
-    principal = Principal(actor_id, course_id, frozenset({snapshot.student_id}),
+    principal = Principal(actor_id, course_id, frozenset({snapshot.student_id}) if snapshot.student_id is not None else frozenset(),
                           frozenset(targets), frozenset({"generate"}))
     job = JobContext(job_id, job_id, 0, 1)
     fingerprint = ResearchAdapter.input_fingerprint("generate", principal, snapshot, job, max_calls)
@@ -190,7 +206,7 @@ def run_real_candidate(storage, active, *, actor_id, course_id, job_id, snapshot
             raise CandidateError(result.error_code or "GENERATION_" + result.status.upper())
         artifact, = result.artifact_refs
         report = adapter.read_generation(principal, snapshot, job, artifact)
-        return _candidate(report, artifact.sha256, targets, source_id, source_hash, "real")
+        return _candidate(report, artifact.sha256, targets, source_id, source_hash, "real", snapshot.resource_kind)
     except AdapterError as error:
         raise CandidateError(error.code) from error
     except (OSError, TypeError, KeyError, ValueError) as error:
