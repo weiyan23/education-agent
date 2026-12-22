@@ -1,0 +1,282 @@
+[
+  {
+    "name": "关系表达式",
+    "description": "比较兼容值并返回布尔结果",
+    "page": 1,
+    "paragraph": 4,
+    "quote": "关系表达式比较两个兼容的值，结果是 boolean 类型的 true 或 false。",
+    "verified": true
+  },
+  {
+    "name": "相等与赋值",
+    "description": "双等号比较相等，单等号表示赋值",
+    "page": 1,
+    "paragraph": 5,
+    "quote": "Java 用 == 比较是否相等，单个 = 表示赋值，二者不能互换。",
+    "verified": true
+  },
+  {
+    "name": "不等比较",
+    "description": "使用 != 判断两个值不相等",
+    "page": 1,
+    "paragraph": 6,
+    "quote": "!= 检查两个值是否不等。例如 3 != 4 的结果为 true。",
+    "verified": true
+  },
+  {
+    "name": "严格大小比较",
+    "description": "大于小于运算不包含等号",
+    "page": 1,
+    "paragraph": 7,
+    "quote": "严格比较 > 和 < 不包含等号，两个操作数相等时结果为 false。",
+    "verified": true
+  },
+  {
+    "name": "端点比较",
+    "description": "大于等于和小于等于包含端点",
+    "page": 1,
+    "paragraph": 8,
+    "quote": ">= 和 <= 包含端点。若 score 为 60，则 score >= 60 成立而 score > 60 不成立。",
+    "verified": true
+  },
+  {
+    "name": "if条件类型",
+    "description": "if条件必须是布尔表达式",
+    "page": 1,
+    "paragraph": 10,
+    "quote": "if 后圆括号中的表达式必须得到 boolean 值，整数 1 不能直接当作条件。",
+    "verified": true
+  },
+  {
+    "name": "单独if执行",
+    "description": "条件成立执行语句，否则跳过",
+    "page": 1,
+    "paragraph": 11,
+    "quote": "单独使用 if 时，条件成立才执行它控制的语句，否则跳过。",
+    "verified": true
+  },
+  {
+    "name": "双向选择",
+    "description": "else在条件为假时执行另一分支",
+    "page": 1,
+    "paragraph": 12,
+    "quote": "if 与 else 构成双向选择，条件为假时执行 else，两个分支只执行其中一个。",
+    "verified": true
+  },
+  {
+    "name": "代码块作用",
+    "description": "大括号将多条受控语句组成整体",
+    "page": 1,
+    "paragraph": 13,
+    "quote": "用大括号把多条语句组成代码块，明确哪些语句受条件控制。",
+    "verified": true
+  },
+  {
+    "name": "条件分号陷阱",
+    "description": "if后的分号会使代码块脱离控制",
+    "page": 1,
+    "paragraph": 14,
+    "quote": "if 条件后误加分号会形成空语句，让后面的代码块脱离条件控制。",
+    "verified": true
+  },
+  {
+    "name": "分支判断顺序",
+    "description": "按先后判断并执行首个真条件",
+    "page": 2,
+    "paragraph": 4,
+    "quote": "条件分支按 if、else if 的先后顺序判断，命中第一个真条件后跳过余下判断。",
+    "verified": true
+  },
+  {
+    "name": "else兜底分支",
+    "description": "前面条件全假时执行末尾else",
+    "page": 2,
+    "paragraph": 5,
+    "quote": "如果前面所有条件都不成立，就执行链末的 else 作为兜底分支。",
+    "verified": true
+  },
+  {
+    "name": "独立if执行",
+    "description": "多个独立if可能分别执行",
+    "page": 2,
+    "paragraph": 6,
+    "quote": "多个独立的 if 会分别检查条件，因此可能有多个代码块执行。",
+    "verified": true
+  },
+  {
+    "name": "分支排列顺序",
+    "description": "宽泛条件先出现会遮蔽后续条件",
+    "page": 2,
+    "paragraph": 7,
+    "quote": "把 score >= 60 放在 score >= 90 之前，会使后一个分支在同一条链上无法命中。",
+    "verified": false
+  },
+  {
+    "name": "嵌套条件",
+    "description": "只有进入外层后才检查内层",
+    "page": 2,
+    "paragraph": 8,
+    "quote": "分支内部可以再写条件语句，形成嵌套，只有进入外层分支才检查内层条件。",
+    "verified": true
+  },
+  {
+    "name": "else配对规则",
+    "description": "无大括号时else配最近未匹配if",
+    "page": 2,
+    "paragraph": 9,
+    "quote": "没有大括号时，else 与最近一个尚未匹配 else 的 if 配对。",
+    "verified": true
+  },
+  {
+    "name": "switch适用场景",
+    "description": "离散选项比较适合使用switch",
+    "page": 2,
+    "paragraph": 11,
+    "quote": "将同一个值与多个离散选项比较时，可以使用 switch 选择执行入口。",
+    "verified": false
+  },
+  {
+    "name": "case标签",
+    "description": "case指定需要匹配的常量选项",
+    "page": 2,
+    "paragraph": 12,
+    "quote": "case 标签指定匹配的常量。例如 case 1: 可用于表示第一项。",
+    "verified": true
+  },
+  {
+    "name": "default作用",
+    "description": "default处理所有未匹配值",
+    "page": 2,
+    "paragraph": 13,
+    "quote": "default 用于处理未匹配的值。没有匹配项也没有 default 时跳过整个选择体。",
+    "verified": true
+  },
+  {
+    "name": "break退出",
+    "description": "冒号case通常用break退出switch",
+    "page": 2,
+    "paragraph": 14,
+    "quote": "传统冒号形式的 case 通常使用 break 退出 switch。",
+    "verified": true
+  },
+  {
+    "name": "case贯穿",
+    "description": "省略break会继续执行后续分支",
+    "page": 2,
+    "paragraph": 15,
+    "quote": "省略 break 可能继续执行后续 case 的语句，称为贯穿，可让多个选项共用处理。",
+    "verified": true
+  },
+  {
+    "name": "逻辑与",
+    "description": "两个条件都真时&&结果才为真",
+    "page": 3,
+    "paragraph": 4,
+    "quote": "逻辑与 && 要求两个条件都为真，只有一个成立时结果为假。",
+    "verified": true
+  },
+  {
+    "name": "逻辑或",
+    "description": "至少一个条件真时||结果为真",
+    "page": 3,
+    "paragraph": 5,
+    "quote": "逻辑或 || 表示至少一个条件成立，只有一个成立或两个都成立时结果都为真。",
+    "verified": true
+  },
+  {
+    "name": "逻辑非",
+    "description": "感叹号会反转布尔值",
+    "page": 3,
+    "paragraph": 6,
+    "quote": "逻辑非 ! 反转布尔值。例如 !false 等于 true。",
+    "verified": true
+  },
+  {
+    "name": "闭区间判断",
+    "description": "用&&同时限定上下边界",
+    "page": 3,
+    "paragraph": 7,
+    "quote": "闭区间用两个条件的交集表示。score >= 0 && score <= 100 包含两端。",
+    "verified": true
+  },
+  {
+    "name": "越界判断",
+    "description": "用||识别低于下限或高于上限",
+    "page": 3,
+    "paragraph": 8,
+    "quote": "判断是否越界可以用或运算。score < 0 || score > 100 排除了所有合法分数。",
+    "verified": true
+  },
+  {
+    "name": "逻辑优先级",
+    "description": "非高于与，与高于或",
+    "page": 3,
+    "paragraph": 10,
+    "quote": "逻辑运算中 ! 的优先级高于 &&，而 && 的优先级高于 ||。",
+    "verified": true
+  },
+  {
+    "name": "括号明确组合",
+    "description": "括号可明确复杂逻辑的组合关系",
+    "page": 3,
+    "paragraph": 11,
+    "quote": "括号明确组合关系。例如 (a || b) && c 要求 c 也成立。",
+    "verified": true
+  },
+  {
+    "name": "与运算短路",
+    "description": "&&左假时不再计算右侧表达式",
+    "page": 3,
+    "paragraph": 12,
+    "quote": "&& 左侧为假时，右侧不再求值。例如 n != 0 && 10 / n > 1 可避免整数除零。",
+    "verified": true
+  },
+  {
+    "name": "或运算短路",
+    "description": "||左真时右侧不会执行",
+    "page": 3,
+    "paragraph": 13,
+    "quote": "|| 左侧为真时也会短路，因此不能假定右侧的自增操作一定执行。",
+    "verified": true
+  },
+  {
+    "name": "德摩根与变换",
+    "description": "与式取反等价于两个非式相或",
+    "page": 3,
+    "paragraph": 15,
+    "quote": "德摩根规律将非与变为或。!(a && b) 等价于 !a || !b。",
+    "verified": true
+  },
+  {
+    "name": "德摩根或变换",
+    "description": "或式取反等价于两个非式相与",
+    "page": 3,
+    "paragraph": 16,
+    "quote": "对逻辑或取反时，两项都必须为假。!(a || b) 等价于 !a && !b。",
+    "verified": true
+  },
+  {
+    "name": "布尔变量",
+    "description": "boolean变量可以保存判断结果",
+    "page": 4,
+    "paragraph": 4,
+    "quote": "布尔变量可以保存判断结果。boolean valid = n >= 0; 记录当时 n 是否非负。",
+    "verified": true
+  },
+  {
+    "name": "输入类型预检",
+    "description": "hasNextInt检查输入能否读取为整数",
+    "page": 4,
+    "paragraph": 8,
+    "quote": "读取整数前可用 Scanner 的 hasNextInt() 检查下一个输入能否作为 int 读取。",
+    "verified": true
+  },
+  {
+    "name": "温度分档覆盖",
+    "description": "互斥条件保证每次只输出一档",
+    "page": 4,
+    "paragraph": 13,
+    "quote": "其余温度归入非负档。三个条件互斥且覆盖全部整数温度，每次只输出一档。",
+    "verified": true
+  }
+]

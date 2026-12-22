@@ -31,8 +31,11 @@ class Candidate:
 
 
 def build_real_snapshot(*, student_id, targets, requirement, source_text, source_id, source_hash, source_kind,
-                        course_id=None, resource_kind="exercise", difficulty_label=None, assessment=None, prior_prompts=()):
+                        course_id=None, resource_kind="exercise", difficulty_label=None, assessment=None, prior_prompts=(),
+                        textbook_concepts=None):
     catalog = json.loads((REPOSITORY / "config" / "java-basics.json").read_text(encoding="utf-8"))
+    if textbook_concepts is not None:
+        catalog.update(version="confirmed-textbook-v1", scope="本次教师确认的教材知识点", concepts=textbook_concepts)
     if not targets or not set(targets).issubset(catalog["concepts"]):
         raise CandidateError("UNKNOWN_RESEARCH_CONCEPT")
     if not requirement.strip() or not source_text.strip() or len(source_text) > 3500:

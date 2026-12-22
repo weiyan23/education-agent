@@ -1,0 +1,117 @@
+"""Course-local candidate review. Match suggestions are replaceable demo data."""
+from uuid import uuid4
+import unicodedata
+
+
+def key(name):
+    return ''.join(unicodedata.normalize('NFKC', name).casefold().split())
+
+
+def clean(value, limit):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit or '\0' in value:
+        raise ValueError(f'请填写有效文本，最多 {limit} 字')
+    return value.strip()
+
+
+def locate(book, data, identity=None):
+    page, paragraph = data.get('page'), data.get('paragraph')
+    quote = clean(data.get('quote') or '待补充', 2000)
+    if type(page) is not int or type(paragraph) is not int:
+        raise ValueError('页码与段落号必须为整数')
+    original = next((p['text'] for pg in book['pages'] if pg['page'] == page
+                     for p in pg['paragraphs'] if p['number'] == paragraph), '')
+    chapter = next((i for i, c in enumerate(book['chapters'],1) if c['start'] <= page <= c['end']), 0)
+    within = book['start'] <= page <= book['end']
+    return dict(id=identity or str(uuid4()), name=clean(data.get('name'),120),
+                description=clean(data.get('description'),1500), page=page, paragraph=paragraph,
+                quote=quote, original=original, chapter=chapter,
+                chapter_title=book["chapters"][chapter-1]["title"] if chapter else book["title"],
+                verified=bool(within and chapter and original and ''.join(quote.split()) in ''.join(original.split()) and data.get('quote')
+                              and data.get('verified', True)), status='review',
+                knowledge_point_id=None, code=None)
+
+
+def suggest(book, points, aliases):
+    for item in book['items']:
+        if item['status'] in ('confirmed','removed'):
+            continue
+        name = key(item['name'])
+        matches = [p for p in points if key(p['label']) == name]
+        similar = [p for p in points if p['code'] in aliases.get(name, [])]
+        others = [r for r in book['items'] if r['status'] != 'removed' and r is not item
+                  and key(r['name']) == name]
+        match = 'conflict' if len(matches)>1 else 'duplicate' if others else (
+            'reuse' if matches else 'duplicate' if similar else 'new')
+        target = (matches or similar or [{}])[0]
+        item.update(match=match, match_id=target.get('id'), match_label=target.get('label'),
+                    status='pending' if item['verified'] and match=='reuse' else 'review')
+
+
+def scope(items, chapter=0, q='', status=''):
+    if type(chapter) is not int or chapter < 0 or not isinstance(q,str) or len(q)>200:
+        raise ValueError('章节或检索词无效')
+    return [r for r in items if (not chapter or chapter==r['chapter'])
+            and (not status or status==r['status'])
+            and (status or r['status']!='removed')
+            and key(q) in key(r['name']+' '+r['description'])]
+
+
+def eligible(items, command):
+    selected = scope(items,command.get('chapter',0),command.get('q',''),command.get('status',''))
+    ids = command.get('ids')
+    if ids is not None:
+        if not isinstance(ids,list) or not ids or not all(isinstance(i,str) for i in ids):
+            raise ValueError('请选择条目')
+        selected = [r for r in selected if r['id'] in ids]
+        if len(selected)!=len(ids):
+            raise ValueError('选择范围已变化，请刷新')
+    return [r for r in selected if r['status']=='pending' and r['verified'] and r['match']=='reuse']
+
+
+def editable(book, identity):
+    row = next((r for r in book['items'] if r['id']==identity),None)
+    if not row or row['status'] not in ('pending','review'):
+        raise ValueError('仅能处理尚未确认的条目')
+    return row
+
+
+def modify(book, data):
+    action = data['action']
+    if action=='add':
+        if len(book['items'])>=2000:
+            raise ValueError('候选数量达到上限')
+        updated = locate(book,data)
+        if not updated['verified']:
+            raise ValueError('补充条目必须定位到本次范围内的原文')
+        book['items'].append(updated)
+        return
+    item = editable(book,data.get('id'))
+    if action=='edit':
+        item.update(locate(book,data,item['id']))
+    elif action=='remove':
+        item['status']='removed'
+    elif action=='merge':
+        target = next((r for r in book['items'] if r['id']==data.get('target_id')),None)
+        if not target or target is item or target['status']=='removed':
+            raise ValueError('请选择其他有效条目作为合并目标')
+        target.setdefault('aliases',[]).extend([item['name'],*item.get('aliases',[])])
+        item.update(status='removed',merged_into=target['id'])
+    else:
+        raise ValueError('未知操作')
+
+def chapter_ranges(chapters, total, start, end):
+    if not isinstance(chapters,list) or not 1<=len(chapters)<=total:
+        raise ValueError('请选择章节范围')
+    result=[]
+    previous=0
+    for row in chapters:
+        if not isinstance(row,dict):
+            raise ValueError('无效章节')
+        left,right=row.get('start'),row.get('end')
+        if type(left) is not int or type(right) is not int or not previous<left<=right<=total:
+            raise ValueError('请按页序填写章节，范围不能重叠或越界')
+        result.append(dict(title=clean(row.get('title'),240),start=left,end=right))
+        previous=right
+    if sum(max(0,min(end,c['end'])-max(start,c['start'])+1) for c in result)!=end-start+1:
+        raise ValueError('提取范围内的每一页都应有对应章节')
+    return result

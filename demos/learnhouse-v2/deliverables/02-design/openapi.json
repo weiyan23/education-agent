@@ -13786,7 +13786,7 @@
           "extension_practice": {"const": true},
           "practice_focus": {"enum": ["boundary_condition", "boundary_omission", "output_format_error", "syntax_error"]},
           "saved_assessment": {
-            "enum": ["luna-20261216", "luna-20261217"]
+            "enum": ["luna-20261216", "luna-20261217", "textbook-luna"]
           },
           "foundation_practice": {
             "type": "boolean"

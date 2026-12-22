@@ -1,5 +1,7 @@
 'use client'
 
+import { BooksPanel, Textbook } from './Textbook'
+
 import React, { useEffect, useState, useCallback, useId } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -607,6 +609,8 @@ function Workspace(props: WorkspaceProps) {
       (rank ? `?rank=${rank}` : '')
     return <Binding key={source} recommendationId={decision} rank={rank ? Number(rank) : undefined} role={role} id={binding} notify={notify} source={source} />
   }
+  if (role === 'teacher' && sub === 'courses' && id && tab === 'textbooks' && parts[4])
+    return <Textbook key={parts.join('/')} id={id} task={parts[4]} quiz={parts[5] === 'quiz'} />
   if (sub === 'courses' && id)
     return (
       <Course role={role} id={id} tab={tab} session={session} notify={notify}
@@ -860,6 +864,7 @@ function Course({
               </Link>
             ))}
           </nav>
+          {role === 'teacher' && tab === 'generate' && <BooksPanel id={id} generator />}
           {tab === 'generate' && <Generator key={d.course.id} course={d} notify={notify} />}
           {tab === 'state' && (
             <LearningState
@@ -909,6 +914,7 @@ function Course({
               </Panel>
             </>
           )}
+          {role === 'teacher' && tab === 'resources' && <BooksPanel id={id} />}
           {['overview', 'resources'].includes(tab) && (
             <>
               <div className="edu-inline justify-between">
@@ -1100,6 +1106,7 @@ function SourceForm({
   notify: (s: string) => void
   onDone: () => void
 }) {
+  const [ids, select] = useState<string[]>([])
   const [title, setTitle] = useState(''),
     [body, setBody] = useState(''),
     [busy, setBusy] = useState(false),
@@ -1116,11 +1123,12 @@ function SourceForm({
           title,
           text: body,
           policy_version_id: d.policy_version_id,
-          knowledge_point_ids: (d.knowledge_points || []).map((x: D) => x.id),
+          knowledge_point_ids: ids,
         },
       })
       setTitle('')
       setBody('')
+      select([])
       notify('资料已保存为新版本')
       onDone()
     } catch (e) {
@@ -1151,9 +1159,15 @@ function SourceForm({
             placeholder="粘贴课程讲义或知识点说明"
           />
         </Field>
+        <fieldset><legend>关联知识点（请勾选）</legend>
+          {(d.knowledge_points || []).map((p: D) => <label key={p.id}>
+            <input type="checkbox" checked={ids.includes(p.id)} onChange={ev =>
+              select(ev.target.checked ? [...ids, p.id] : ids.filter(x => x !== p.id))} /> {p.label}
+          </label>)}
+        </fieldset>
         {error && <Notice error>{error}</Notice>}
         <div>
-          <Button type="submit" loading={busy} variant="primary">
+          <Button type="submit" loading={busy} disabled={!ids.length} variant="primary">
             保存资料
           </Button>
         </div>
@@ -1214,8 +1228,7 @@ function Generator({
     [source, setSource] = useState(sources[0]?.id || ''),
     [requirement, setRequirement] = useState(gap?.requirement ?? ''),
     [selected, setSelected] = useState<string[]>(
-      gap ? (point ? [point.id, ...(partner ? [partner.id] : [])] : []) : (d.knowledge_points || []).filter((point: D) =>
-        !executeCapability || executeCapability.concept_codes?.includes(point.code)).map((point: D) => point.id)
+      gap ? (point ? [point.id, ...(partner ? [partner.id] : [])] : []) : []
     ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -1336,10 +1349,7 @@ function Generator({
                 if (mode === 'fixture') setLayout('default')
                 else if (fixtureMode) { setLayout('exercise'); setRows(initialSections(false)); setTarget(''); setDuration('0') }
                 setConfirmed(false)
-                setSelected((d.knowledge_points || []).filter((point: D) =>
-                  mode === 'rule_template' || (mode === 'fixture' && point.code === 'java.condition') ||
-                  (mode === 'execute' && executeCapability?.concept_codes?.includes(point.code))
-                ).map((point: D) => point.id))
+                setSelected([])
               }}>
                 <option value="rule_template">规则模板</option>
                 {fixtureCapability && <option value="fixture">研究生成联调（合成样例）</option>}

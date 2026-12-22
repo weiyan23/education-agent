@@ -1,0 +1,62 @@
+{
+  "version": "42853d5ea0d9f9af60e9fc146df1828af81d94648a1b0933a41e2e46cc7f04d4",
+  "origin": "隔离环境教师账号确认记录，按题号排列。示例编号仅用于联调，课程内部编号已省略。",
+  "confirmed": [
+    {
+      "question": 1,
+      "sample_code": "java.chapter5.p1.s4.q1",
+      "candidate_code": "42853d5ea0d9-1-4-0001",
+      "name": "关系表达式",
+      "chapter_title": "第 5 章 条件与逻辑",
+      "page": 1,
+      "paragraph": 4,
+      "quote": "关系表达式比较两个兼容的值，结果是 boolean 类型的 true 或 false。",
+      "match": "new",
+      "label": "关系表达式",
+      "verified": true,
+      "status": "confirmed"
+    },
+    {
+      "question": 2,
+      "sample_code": "java.chapter5.p3.s5.q2",
+      "candidate_code": "42853d5ea0d9-1-4-0023",
+      "name": "逻辑或",
+      "chapter_title": "第 5 章 条件与逻辑",
+      "page": 3,
+      "paragraph": 5,
+      "quote": "逻辑或 || 表示至少一个条件成立，只有一个成立或两个都成立时结果都为真。",
+      "match": "duplicate",
+      "label": "逻辑或",
+      "verified": true,
+      "status": "confirmed"
+    },
+    {
+      "question": 3,
+      "sample_code": "java.chapter5.p2.s4.q3",
+      "candidate_code": "42853d5ea0d9-1-4-0011",
+      "name": "分支判断顺序",
+      "chapter_title": "第 5 章 条件与逻辑",
+      "page": 2,
+      "paragraph": 4,
+      "quote": "条件分支按 if、else if 的先后顺序判断，命中第一个真条件后跳过余下判断。",
+      "match": "duplicate",
+      "label": "分支判断顺序",
+      "verified": true,
+      "status": "confirmed"
+    },
+    {
+      "question": 4,
+      "sample_code": "java.chapter5.p4.s13.q4",
+      "candidate_code": "42853d5ea0d9-1-4-0035",
+      "name": "温度分档覆盖",
+      "chapter_title": "第 5 章 条件与逻辑",
+      "page": 4,
+      "paragraph": 13,
+      "quote": "其余温度归入非负档。三个条件互斥且覆盖全部整数温度，每次只输出一档。",
+      "match": "new",
+      "label": "温度分档覆盖",
+      "verified": true,
+      "status": "confirmed"
+    }
+  ]
+}

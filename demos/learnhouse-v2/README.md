@@ -8,6 +8,51 @@
 
 新工作树没有初始化数据库或复制私有账号。首次运行按 [RUN_LOCAL.md](RUN_LOCAL.md) 准备独立环境；不要对已有 Demo 数据库重复初始化。
 
+## 教材导入与四题初测
+
+2026 年 12 月 22 日，乐磊钧。分支 `task/leileijun-textbook-confirmation`。本次交付包括教师端教材列表、解析与确认页、初测入口和样章实测结果。画像、推荐仍由对应模块处理。
+
+### 本地复现
+
+首次运行按 [RUN_LOCAL.md](RUN_LOCAL.md) 建立独立环境。已有环境在本目录执行 `uv pip install --python .runtime/api-venv/bin/python -r requirements-demo.txt` 补齐 PDFium 依赖，再用 `python scripts/local_demo.py start` 启动当前分支。用演示教师账号登录 [本地平台](http://localhost:3300/education/login)。
+
+1. 在“我的课程 → 内容资料”导入 [Think Java 第二版第 5 章中文改编样章](deliverables/03-demo/think-java-5.pdf)。点击“查看解析结果”，核对章节和第 1 至 4 页，保留免费回放选项，点击“提取知识点”。回放会校验 PDF 文件摘要，重新排版的文件无法使用。
+2. 打开候选详情，按下表逐条核对。首次演示请分别新增四个知识点。同名条目已存在时选择复用。疑似重复建议只供比较，“逻辑或”比“布尔表达式”更具体。点“导出清单”可保存全部候选和已确认项。其他条目可以留待以后处理。
+3. 从“按已确认项出题”或“课程备课”进入初测，按题号顺序勾选下表四项，点击“导入初测草稿”。检查题干、答案、解析、评分标准和出处后，沿用资源详情页的审核、发布、布置流程。学生在作业中提交，教师在“作业与批阅”中评分。
+
+| 题号与分值 | 已确认知识点 | 联调样例编号 | PDF 出处 |
+| --- | --- | --- | --- |
+| 单选 2 分 | 关系表达式 | java.chapter5.p1.s4.q1 | 第 1 页第 4 段 |
+| 判断 4 分 | 逻辑或 | java.chapter5.p3.s5.q2 | 第 3 页第 5 段 |
+| 简答 4 分 | 分支判断顺序 | java.chapter5.p2.s4.q3 | 第 2 页第 4 段 |
+| 编程 10 分 | 温度分档覆盖 | java.chapter5.p4.s13.q4 | 第 4 页第 13 段，阈值见第 11、12 段 |
+
+共 20 分。判断题考查只有一个条件为真时逻辑或的结果。编程题中 −20 ℃ 属于严寒档，0 ℃ 属于非负档，两处边界各占 2 分。
+
+### 接口与联调
+
+以 `/api/v1/education/courses/{course_id}/textbooks` 为起点。写请求带 `Idempotency-Key`，修改任务时用详情的 `etag` 设置 `If-Match`。教材按课程、教师和任务隔离。
+
+| 请求 | 主要输入与返回 |
+| --- | --- |
+| POST / GET 教材列表 | 上传 `title, pdf_base64`。列表读 `books`，含任务编号、状态、进度、章节数、待确认数和错误提示 |
+| GET /{task} | 按 `chapter, q, status, page, size` 取 `items, total, confirmed, eligible_count, filtered_count`。章节从 1 开始，0 表示全书 |
+| GET /{task}/pdf、/pages/{page}、/export | 分别读取原 PDF、页内编号与正文、含教材版本和确认结果的 JSON |
+| POST /{task}/actions | `extract` 提交章节、起止页和模式。增改传名称、解释、页码、段号、摘录。合并指定 `target_id`。单项确认可指定已有 `knowledge_point_id`。批量传筛选范围和可选的 `ids` |
+| POST 上级课程的 /generation-runs | 传 `source_version_id, policy_version_id, knowledge_point_ids, assessment`。导入样例用 `saved_assessment=textbook-luna`。每题保留课程知识点编号及 `source_locator` |
+
+候选匹配由 `textbook_review.suggest` 读取课程知识点和[别名样例](deliverables/03-demo/textbook-match-demo.json)。分页和筛选直接读取任务结果。教师确认后写入或复用课程知识点，并生成带原文和版本的资料快照。出题使用快照中的对应段落。联调时替换匹配建议、`textbook_routes.worker` 的本地任务执行和 `textbook_generation.item_snapshot` 的段落选取，保留课程编号、版本与原文校验。表中样例编号只用于核对，正式编号以课程记录为准。
+
+真实调用需在 `EA_GENERATION_ENV_FILE` 指向的私有配置中设置服务地址、密钥、模型和 `ZZZ_GENERATION_CNY_PER_MILLION` 单价，课程须允许研究生成并设置正数预算。教师选择调用模型、填写预算并确认付费后才提交。每次提取最多发送 4 万字，初测按题生成，每题最多 4 次请求。离线回放无需模型配置。
+
+### 测试记录与限制
+
+- Luna 实测提取 1 次，返回 [35 条候选](deliverables/03-demo/textbook-candidates.json)。33 条原文定位通过，“分支排列顺序”和“switch适用场景”需人工核对。段落号按 PDF 每页非空文本行编号，换行可能拆开自然段。仅支持 10 MB 以内的文字版 PDF，整份无文字时停止。
+- [教师确认样例](deliverables/03-demo/textbook-confirmed.json)来自隔离库的演示教师账号。[四题原稿及审核结果](deliverables/03-demo/textbook-luna.json)分别使用 2、2、3、2 次请求。第 3 题审核返回的摘要与原稿不符，无法采信。第 4 题的学生适切性尚未确定。导入后仍需教师独立审核。实测调用经研究入口完成，平台验收采用原结果回放，未重复付费。
+- 240 项离线测试通过。在隔离环境用 Chromium 加载教师组件并连接本地 API，验证了导入、跨页勾选、切换筛选提醒、抽屉定位、确认和草稿导入。已有 6 个同名知识点时，本章批量确认 6 项、跳过 29 项，刷新后数量一致。
+- 在一次性演示数据库中运行 `.runtime/api-venv/bin/python scripts/test_textbook.py --base-url http://127.0.0.1:8138 --output .runtime/book-report.json`，端口按实际服务调整，报告文件须尚不存在。脚本会写入测试记录，覆盖权限、状态刷新、出处修正、部分确认、审核、发布、布置、模拟提交和批阅。未执行学生 Java 程序，未评估学习效果。
+- 当前后台任务依赖 API 进程，任务中断后不会自动重新调用模型。费用不明时须先核查调用记录。正式任务恢复与跨模块编号映射留待团队联调。
+
 ## 教师按教材组题
 
 教师在课程的「智能教学资源生成」中选择教材版本和知识点。练习和试卷均可勾选单选、判断、简答、编程，分别指定题数和每题分值。每份最多 20 题，每题 1 至 100 整分，题数不得少于知识点数。难度按比例分配，余数较大的档位优先补齐。目标总分须与各题分值之和一致，练习可以留空。

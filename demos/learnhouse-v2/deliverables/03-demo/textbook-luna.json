@@ -1,0 +1,243 @@
+{
+  "version": "42853d5ea0d9f9af60e9fc146df1828af81d94648a1b0933a41e2e46cc7f04d4",
+  "items": [
+    {
+      "question_sha256": "81765d2b42c53893ce0374069638f55664bbda2e637df81bc6e78ce6c5119275",
+      "review_error": null,
+      "requests_reserved": 2,
+      "model": "gpt-5.6-luna",
+      "revision": 1,
+      "page": 1,
+      "paragraph": 4,
+      "name": "关系表达式",
+      "code": "java.chapter5.p1.s4.q1",
+      "question": {
+        "outcome": "question",
+        "items": [
+          {
+            "type": "single_choice",
+            "prompt": "在 Java 中，表达式 `8 < 3` 的结果是什么？",
+            "concept": "java.chapter5.p1.s4.q1",
+            "quote": "关系表达式比较两个兼容的值，结果是 boolean 类型的 true 或 false",
+            "choices": [
+              {
+                "key": "A",
+                "label": "true"
+              },
+              {
+                "key": "B",
+                "label": "false"
+              },
+              {
+                "key": "C",
+                "label": "8"
+              },
+              {
+                "key": "D",
+                "label": "编译错误"
+              }
+            ],
+            "answer": "B",
+            "rationale": "`<` 是关系运算符，用于比较两个整数。由于 8 不小于 3，表达式 `8 < 3` 的结果为 boolean 值 `false`。"
+          }
+        ]
+      },
+      "review": {
+        "question_sha256": "81765d2b42c53893ce0374069638f55664bbda2e637df81bc6e78ce6c5119275",
+        "checks": [
+          {
+            "dimension": "clarity",
+            "status": "pass",
+            "reason": "题干简练明确，表达式 `8 < 3` 的运算符和操作数清楚；四个选项互斥，且包含唯一正确结果。",
+            "location": "prompt、choices"
+          },
+          {
+            "dimension": "correctness",
+            "status": "pass",
+            "reason": "整数关系表达式 `8 < 3` 的静态推导结果为 boolean 值 false，答案 B 正确；不存在类型错误或编译错误。",
+            "location": "prompt、answer、rationale"
+          },
+          {
+            "dimension": "target_alignment",
+            "status": "pass",
+            "reason": "题目直接考查指定知识点“关系表达式比较兼容值并返回布尔结果”，符合整数关系表达式结果这一要求；引用内容与给定教材原文逐字一致。",
+            "location": "concept、quote、requirements"
+          },
+          {
+            "dimension": "student_fit",
+            "status": "pass",
+            "reason": "题目为面向初学者的标准难度单项选择题，仅要求判断基本整数关系运算结果，符合课程层次；未提供历史题证据，无法进行重复性比较，但当前信息未显示近重复问题。",
+            "location": "prompt、assessment、evidence缺失"
+          },
+          {
+            "dimension": "explanation",
+            "status": "pass",
+            "reason": "解析准确说明 `<` 是关系运算符，并由 8 不小于 3 推出 false，与题干、答案和教材短句一致。",
+            "location": "rationale、quote"
+          },
+          {
+            "dimension": "combination",
+            "status": "not_applicable",
+            "reason": "本题仅包含一个目标知识点和一个单项选择任务，不涉及多个内容或题型的组合设计。",
+            "location": "candidate.items[0]"
+          }
+        ]
+      }
+    },
+    {
+      "question_sha256": "a1bb32177d20c469cb0e514fb65e3e0f72356dafa9866083b77c6c5bd0b79ad5",
+      "review_error": null,
+      "requests_reserved": 2,
+      "model": "gpt-5.6-luna",
+      "revision": 1,
+      "page": 3,
+      "paragraph": 5,
+      "name": "逻辑或",
+      "code": "java.chapter5.p3.s5.q2",
+      "question": {
+        "outcome": "question",
+        "items": [
+          {
+            "type": "boolean",
+            "prompt": "判断：在 Java 中，如果布尔条件 a 为 true、条件 b 为 false，则表达式 a || b 的结果为 true。",
+            "concept": "java.chapter5.p3.s5.q2",
+            "quote": "逻辑或 || 表示至少一个条件成立",
+            "answer": true,
+            "rationale": "a 为 true，b 为 false，两个条件中至少有一个成立，因此逻辑或表达式 a || b 的结果为 true。"
+          }
+        ]
+      },
+      "review": {
+        "question_sha256": "a1bb32177d20c469cb0e514fb65e3e0f72356dafa9866083b77c6c5bd0b79ad5",
+        "checks": [
+          {
+            "dimension": "clarity",
+            "status": "pass",
+            "reason": "题干明确给出布尔条件a为true、b为false，并直接询问a || b的结果；表达简练，未引入按位或等无关概念，符合初学者要求。",
+            "location": "prompt"
+          },
+          {
+            "dimension": "correctness",
+            "status": "pass",
+            "reason": "根据逻辑或规则，至少一个条件为true时结果为true；a为true且b为false，因此判断结论true正确。引用短句“逻辑或 || 表示至少一个条件成立”与课程资料原文逐字一致。",
+            "location": "prompt；answer；quote"
+          },
+          {
+            "dimension": "target_alignment",
+            "status": "pass",
+            "reason": "题目直接考查指定知识点java.chapter5.p3.s5.q2，且场景满足“两个布尔条件只有一个成立时，逻辑或||的结果”这一要求，未混用按位或。",
+            "location": "concept；prompt"
+          },
+          {
+            "dimension": "student_fit",
+            "status": "pass",
+            "reason": "面向全班初学者的单项判断题，认知负担适中，符合标准难度；当前未提供个人画像或历史题证据，未发现原题或近重复依据。",
+            "location": "request.assessment；prompt"
+          },
+          {
+            "dimension": "explanation",
+            "status": "pass",
+            "reason": "rationale准确说明a为true、b为false时至少一个条件成立，因此a || b为true，与题干、答案及引用内容一致。",
+            "location": "rationale"
+          },
+          {
+            "dimension": "combination",
+            "status": "not_applicable",
+            "reason": "本轮仅包含一道题，且为单一知识点练习，不涉及题目组合设计。",
+            "location": "items"
+          }
+        ]
+      }
+    },
+    {
+      "question_sha256": "64d6c874eb36c478f3f0f180d61cdaecdacb88efc05ec28730761d140c610ca5",
+      "review_error": "QUESTION_HASH_MISMATCH",
+      "requests_reserved": 3,
+      "model": "gpt-5.6-luna",
+      "revision": 1,
+      "page": 2,
+      "paragraph": 4,
+      "name": "分支判断顺序",
+      "code": "java.chapter5.p2.s4.q3",
+      "question": {
+        "outcome": "question",
+        "items": [
+          {
+            "type": "short_answer",
+            "prompt": "请用简洁的中文说明 Java 中 if / else if / else 条件分支的执行顺序，以及某个条件为真并执行其代码块后，是否还会继续判断后面的条件。",
+            "concept": "java.chapter5.p2.s4.q3",
+            "quote": "条件分支按 if、else if 的先后顺序判断，命中第一个真条件后跳过余下判断",
+            "answer": "程序按照 if、else if 的先后顺序依次判断条件；遇到第一个为真的条件时，执行对应代码块，然后跳过后面的 else if 和 else，不再继续判断。若前面的条件都不为真，才执行 else 代码块。",
+            "rationale": "答案应指出两个关键点：一是条件按照 if、else if 的书写顺序判断；二是命中第一个真条件后只执行该分支，并跳过余下判断。还应说明只有前面条件全部为假时才会执行 else。"
+          }
+        ]
+      },
+      "review": null
+    },
+    {
+      "question_sha256": "379afd078b69deb49beea2e3c9210c3729bf0fd74b87f6ed6a810c686b3cb51c",
+      "review_error": null,
+      "requests_reserved": 2,
+      "model": "gpt-5.6-luna",
+      "revision": 1,
+      "page": 4,
+      "paragraph": 13,
+      "name": "温度分档覆盖",
+      "code": "java.chapter5.p4.s13.q4",
+      "question": {
+        "outcome": "question",
+        "items": [
+          {
+            "type": "code_text",
+            "prompt": "请编写一个 Java 程序，从标准输入读取一个 int 类型的摄氏温度，并按照以下规则输出对应档位：\n- 温度不高于 -20 ℃，输出：严寒档\n- 温度高于 -20 ℃且低于 0 ℃，输出：寒冷档\n- 温度大于等于 0 ℃，输出：非负档\n\n输入格式：\n一行，一个整数 t，表示摄氏温度。\n\n输出格式：\n输出对应的档位名称，末尾换行。\n\n约束：\n- -1000000000 ≤ t ≤ 1000000000\n- 特别注意：恰好 -20 ℃属于严寒档，恰好 0 ℃属于非负档。\n\n样例输入：\n-20\n\n样例输出：\n严寒档\n\n请提交完整的 Java Main 程序。",
+            "concept": "java.chapter5.p4.s13.q4",
+            "quote": "三个条件互斥且覆盖全部整数温度，每次只输出一档",
+            "answer": "import java.io.BufferedReader;\nimport java.io.IOException;\nimport java.io.InputStreamReader;\n\npublic class Main {\n    public static void main(String[] args) throws IOException {\n        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));\n        int temperature = Integer.parseInt(reader.readLine().trim());\n\n        if (temperature <= -20) {\n            System.out.println(\"严寒档\");\n        } else if (temperature < 0) {\n            System.out.println(\"寒冷档\");\n        } else {\n            System.out.println(\"非负档\");\n        }\n    }\n}",
+            "rationale": "解法：先判断 temperature <= -20，覆盖所有不高于 -20 ℃的温度；否则再判断 temperature < 0，此时由于前一个条件不成立，实际范围为 -20 < temperature < 0；两个条件都不成立时，temperature >= 0，输出非负档。三个分支互斥并覆盖所有整数温度，因此每次只输出一个档位。\n\n边界核对：temperature = -20 时第一条条件成立，输出严寒档；temperature = -19 时第一条不成立、第二条成立，输出寒冷档；temperature = 0 时前两条均不成立，输出非负档。\n\n代码对应：if 判断严寒档，else if 判断寒冷档，else 处理非负档；System.out.println 输出标准档位名称。\n\n正确性要点：第一分支准确表示 t ≤ -20；第二分支在第一分支排除后准确表示 -20 < t < 0；else 分支准确表示 t ≥ 0。三种情况互斥且覆盖输入范围。\n\n复杂度：只进行常数次条件判断，时间复杂度 O(1)，除输入字符串外不使用与输入规模相关的额外空间，空间复杂度 O(1)。int 足以表示题目给出的温度范围，无需使用 long。\n\n审查：题面已明确输入、输出、约束、样例和两个边界值；参考程序为完整 Java Main 程序，仅使用标准输入输出，未执行运行测试。"
+          }
+        ]
+      },
+      "review": {
+        "question_sha256": "379afd078b69deb49beea2e3c9210c3729bf0fd74b87f6ed6a810c686b3cb51c",
+        "checks": [
+          {
+            "dimension": "clarity",
+            "status": "pass",
+            "reason": "题面明确说明输入类型、三档互斥范围、输出文本、输入输出格式、取值约束及 -20 ℃和 0 ℃两个边界；符合面向初学者且中文简练的要求。",
+            "location": "prompt 的规则、输入格式、输出格式与约束部分"
+          },
+          {
+            "dimension": "correctness",
+            "status": "pass",
+            "reason": "静态审阅可知代码先判断 temperature <= -20，再判断 temperature < 0，最后由 else 覆盖 temperature >= 0，三种情况互斥且覆盖全部输入。-20 输出“严寒档”，0 输出“非负档”；输入范围在 int 可表示范围内。样例与程序逻辑一致。",
+            "location": "answer 的 if / else if / else 分支；prompt 的样例与边界要求"
+          },
+          {
+            "dimension": "target_alignment",
+            "status": "pass",
+            "reason": "题目和答案直接覆盖指定知识点 java.chapter5.p4.s13.q4：使用互斥条件完成温度分档并保证每次只输出一档；题型为 code_text、数量为 1、分值为 10，难度标为标准，均与请求一致。",
+            "location": "request.allowed_concept_ids、assessment、requirements，以及 candidate.items[0]"
+          },
+          {
+            "dimension": "student_fit",
+            "status": "uncertain",
+            "reason": "题目面向初学者，使用标准输入、int、if-else 条件判断，整体与课程标准难度相符；但未提供学生画像或历史作答题，无法进一步判断个体适配性，也无法据此检查是否与历史题近重复。",
+            "location": "request.requirements；缺少 student profile、evidence 与 question_usage"
+          },
+          {
+            "dimension": "explanation",
+            "status": "pass",
+            "reason": "解析准确对应代码：正确说明了第一分支、第二分支在前一条件不成立后的实际范围，以及 else 分支覆盖的范围，并核对 -20、-19、0 三个边界或邻界值；复杂度说明与程序结构一致。引用““三个条件互斥且覆盖全部整数温度，每次只输出一档””与所给教材短句逐字一致。",
+            "location": "candidate.items[0].rationale 与 quote"
+          },
+          {
+            "dimension": "combination",
+            "status": "not_applicable",
+            "reason": "本题仅包含一个目标知识点和一道 code_text 练习，不涉及多个题目或知识点组合，因此无需评价组合设计。",
+            "location": "candidate.items[0]；request.assessment.sections"
+          }
+        ]
+      }
+    }
+  ]
+}

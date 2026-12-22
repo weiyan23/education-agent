@@ -1,0 +1,147 @@
+.tb {
+  --ink: #124f52;
+  --stroke: #d6e1e2;
+  background: white;
+  color: #203842;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  padding: clamp(14px, 2vw, 26px);
+  min-width: 0;
+  font-size: 14px;
+}
+.tb fieldset,
+.tb-grid > div {
+  min-width: 0;
+}
+.tb header,
+.tb-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tb header {
+  justify-content: space-between;
+}
+.tb h2 {
+  font-size: 19px;
+  font-weight: 650;
+}
+.tb h3 {
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.tb p {
+  color: #536973;
+  line-height: 1.7;
+}
+.tb [role='alert'] {
+  color: #a6391c;
+}
+.tb a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.tb :is(button, select, input:not([type='checkbox'], [type='file']), textarea, .tb-primary) {
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  padding: 7px 11px;
+  max-width: 100%;
+  background: white;
+}
+.tb input[type='checkbox'] {
+  accent-color: var(--ink);
+}
+.tb input[type='number'] {
+  width: 7em;
+  margin: 0 6px;
+}
+.tb :is(button, .tb-primary) {
+  cursor: pointer;
+}
+.tb button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tb :is(button:hover, [aria-pressed='true']) {
+  color: var(--ink);
+  background: #e5f4f2;
+}
+.tb .tb-primary {
+  color: white;
+  background: var(--ink);
+  width: fit-content;
+}
+.tb-grid {
+  display: grid;
+  grid-template-columns: minmax(140px, 20%) 1fr;
+  gap: 20px;
+}
+.tb-grid aside {
+  background: #f5f8fa;
+  padding: 14px;
+  border-radius: 10px;
+  align-self: start;
+}
+.tb :is(aside, .tb-source) button {
+  display: block;
+  width: 100%;
+  border: none;
+  text-align: left;
+  background-color: transparent;
+  overflow-wrap: anywhere;
+}
+.tb :is(aside, .tb-source) [aria-pressed='true'] {
+  background: #d8efeb;
+}
+.tb .edu-table-wrap {
+  overflow: auto;
+}
+.tb table {
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+}
+.tb :is(th, td) {
+  padding: 9px;
+  border-bottom: 1px solid var(--stroke);
+}
+.tb-drawer {
+  margin: 0 0 0 auto;
+  width: min(510px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  padding: 24px;
+  color: inherit;
+  overflow: auto;
+}
+.tb-drawer::backdrop {
+  background: #14253455;
+}
+.tb-drawer > * {
+  margin-bottom: 18px;
+}
+.tb-drawer :is(input[type='text'], input:not([type]), textarea, select) {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+}
+.tb-drawer textarea {
+  min-height: 86px;
+}
+.tb-source {
+  max-height: 180px;
+  overflow: auto;
+  border-left: 3px solid var(--stroke);
+  margin-top: 12px;
+}
+.tb .tb-source button:disabled {
+  opacity: 1;
+}
+@media (max-width: 800px) {
+  .tb-grid {
+    grid-template-columns: 100%;
+  }
+}

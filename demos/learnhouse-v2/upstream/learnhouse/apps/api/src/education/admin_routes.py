@@ -168,7 +168,10 @@ async def create_policy(request:Request,actor:Actor=Depends(require_actor),db=De
 async def operations(actor:Actor=Depends(require_actor),db=Depends(get_db_session)):
     require_admin(actor,'operations.manage')
     counts=await one(db,"SELECT (SELECT count(*) FROM ea.principal WHERE org_id=:o AND kind='human') AS accounts,(SELECT count(*) FROM public.course WHERE org_id=:o) AS courses,(SELECT count(*) FROM ea.task_run WHERE org_id=:o AND status='queued') AS queued_tasks,(SELECT count(*) FROM ea.task_run WHERE org_id=:o AND status='running') AS running_tasks,(SELECT count(*) FROM ea.task_run WHERE org_id=:o AND status='failed') AS failed_tasks",o=actor.org_id)
-    tasks=await rows(db,'SELECT id,course_id,operation,status,attempt_count,max_attempts,execution_epoch,error_code,budget_limit,budget_spent,created_at,updated_at FROM ea.task_run WHERE org_id=:o ORDER BY created_at DESC LIMIT 50',o=actor.org_id)
+    tasks=await rows(db,"""SELECT id,course_id,operation,status,attempt_count,max_attempts,execution_epoch,error_code,
+        CASE WHEN operation='parse' THEN COALESCE((result_refs->>'budget_limit')::numeric,budget_limit) ELSE budget_limit END budget_limit,
+        CASE WHEN operation='parse' THEN COALESCE((result_refs->>'spent')::numeric,budget_spent) ELSE budget_spent END budget_spent,
+        created_at,updated_at FROM ea.task_run WHERE org_id=:o ORDER BY created_at DESC LIMIT 50""",o=actor.org_id)
     safe=clean([dict(t,etag=etag(t['execution_epoch'])) for t in tasks])
     return {'capabilities':capabilities(),'counts':counts,'budget':{'limit':0,'spent':0,'currency':'unknown'},'tasks':safe,'page':PAGE,'etag':etag(digest(safe))}
 

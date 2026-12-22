@@ -1,0 +1,9 @@
+{
+  "分支判断顺序": ["java.condition"],
+  "逻辑或": ["java.boolean"],
+  "或运算": ["java.boolean"],
+  "逻辑运算符": ["java.boolean"],
+  "布尔值": ["java.boolean"],
+  "条件分支": ["java.condition"],
+  "if 语句": ["java.condition"]
+}

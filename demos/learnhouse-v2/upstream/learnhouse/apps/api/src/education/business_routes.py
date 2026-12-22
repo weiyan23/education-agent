@@ -132,6 +132,9 @@ async def offline_assessment(db, actor, source, ids, plan, saved=False, instruct
         fail('INVALID_KNOWLEDGE_POINTS',422,'请选择知识点的单一版本')
     text = source['content'].get('body_text', '')
     try:
+        if saved == 'textbook-luna':
+            from textbook_generation import replay
+            return replay(source, targets, plan)
         if saved:
             from saved_assessment import build_saved
             return build_saved(plan, targets, text, str(source['id']), source['content_hash'], saved)
@@ -262,6 +265,8 @@ async def new_version(resource_id:UUID,request:Request,actor=Depends(require_act
         current=b.must(await b.one(db,'SELECT * FROM ea.resource_version WHERE resource_id=:id ORDER BY version DESC LIMIT 1',id=resource_id))
         b.matching(request,b.etag(current['version']))
         if data['expected_version']!=current['version']:fail('VERSION_CONFLICT',409)
+        if (current.get('source_manifest') or {}).get('textbook_task_id'):
+            fail('TEXTBOOK_SNAPSHOT_LOCKED',409,'确认教材的版本由教材审核页维护')
         if current['content'].get('assessment') or data['content'].get('assessment'):
             original, edited = current['content'], data['content']
             if (not assessment_matches(edited, data['restricted_content'], current['source_manifest'])
@@ -292,6 +297,9 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
     if data.get('itemwise') and (not plan or data['mode']!='course_generator' or data.get('run_mode')!='execute'):
         fail('INVALID_ASSESSMENT',422,'逐题生成需要课程组题配置')
     saved = data.get('saved_assessment')
+    if (v.get('source_manifest') or {}).get('textbook_task_id'):
+        if not (saved == 'textbook-luna' or data.get('itemwise')):
+            fail('INVALID_ASSESSMENT',422,'确认后的教材请使用逐题组题或导入教材初测')
     if saved and (not plan or data['mode'] != 'rule_template'):
         fail('INVALID_ASSESSMENT',422,'导入题稿须指定组题配置')
     if plan:
@@ -394,6 +402,8 @@ async def generate_research(course_id, request, actor, db, data, course, source,
     operation = 'generation.' + mode
     work = []
     pricing = None
+    textbook = (source.get('source_manifest') or {}).get('textbook_task_id')
+    selected_points = []
     if data.get('itemwise'):
         from item_jobs import progress, retry_rows
         work = progress(plan)
@@ -442,6 +452,12 @@ async def generate_research(course_id, request, actor, db, data, course, source,
             except BudgetError as exc:
                 fail(str(exc),422,'模型生成需要正数预算（最多六位小数），且须配置生成与审核模型的人民币单价')
             try:
+                if textbook:
+                    from textbook_generation import confirmed_points, item_snapshot
+                    selected_points.extend(confirmed_points(source, targets))
+                    for index in range(len(work)):
+                        item_snapshot(source, selected_points, plan, index, data['requirement'], [])
+                    return
                 snapshot = build_real_snapshot(
                     student_id=student_id, targets=targets, requirement=data['requirement'],
                     source_text=source['content'].get('body_text',''), source_id=str(source['id']),
@@ -450,6 +466,8 @@ async def generate_research(course_id, request, actor, db, data, course, source,
                     difficulty_label=difficulty_label, assessment=plan,
                 )
             except CandidateError as exc:
+                if textbook:
+                    fail(str(exc),422,'请检查已确认知识点、章节范围和单段正文长度（最多 3500 字）')
                 fail(str(exc),422,'请选择受支持的 Java 知识点及有效的文本资料')
 
     async def reserve():
@@ -589,17 +607,26 @@ async def generate_research(course_id, request, actor, db, data, course, source,
             code = list(targets)[index % len(targets)]
             one = {code:targets[code]}
             spec = assessment.single_plan(plan,index)
-            snap = build_real_snapshot(
-                student_id=None, targets=one, requirement=data['requirement'],
-                source_text=source['content']['body_text'],source_id=str(source['id']),
-                source_hash=source['content_hash'],source_kind='course_material',
-                course_id=str(course_id),resource_kind='exercise',assessment=spec,
-                difficulty_label=assessment.LEVELS[spec['difficulty']],prior_prompts=prior)
+            if textbook:
+                from textbook_generation import item_snapshot
+                snap = item_snapshot(source, selected_points, plan, index, data['requirement'], prior)
+            else:
+                snap = build_real_snapshot(
+                    student_id=None, targets=one, requirement=data['requirement'],
+                    source_text=source['content']['body_text'],source_id=str(source['id']),
+                    source_hash=source['content_hash'],source_kind='course_material',
+                    course_id=str(course_id),resource_kind='exercise',assessment=spec,
+                    difficulty_label=assessment.LEVELS[spec['difficulty']],prior_prompts=prior)
             candidate = await paid_generation(
                 ledger, snap, actor_id=str(actor.principal_id), course_id=str(course_id),
                 job_id=f'{task}-q{index+1}', targets=one, source_id=str(source['id']),
                 source_hash=source['content_hash'])
-            return candidate.versions[-1]
+            version = candidate.versions[-1]
+            if textbook:
+                from textbook_generation import annotate, is_sample
+                annotate(version.content['questions'][0], selected_points[index % len(selected_points)], plan,
+                         sample=is_sample(source, selected_points, plan))
+            return version
 
         versions = await collect(work, generate_one, checkpoint)
         if not versions:
@@ -676,6 +703,8 @@ async def retry_item(task_id:UUID,request:Request,background_tasks:BackgroundTas
 @safe
 async def read_task(task_id:UUID,request:Request,actor=Depends(require_actor),db=Depends(get_db_session)):
     t=b.must(await b.one(db,'SELECT *,lease_until<=clock_timestamp() AS lease_expired FROM ea.task_run WHERE id=:id AND org_id=:org',id=task_id,org=actor.org_id))
+    if t['input_refs'].get('textbook'):
+        fail('SCOPE_DENIED',403)
     if actor.role=='admin':require_admin(actor,'operations.manage')
     elif actor.role=='teacher':
         if t['operation']=='recommend':fail('SCOPE_DENIED',403)
