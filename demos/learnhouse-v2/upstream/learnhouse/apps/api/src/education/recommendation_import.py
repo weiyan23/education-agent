@@ -624,7 +624,7 @@ def _practice_reason(pin):
     if pin['strategy'] == 'foundation':
         return '相关作答中有需要复查的地方，建议先用基础题检查概念理解。'
     if pin['strategy'] == 'extension':
-        return '多次作答观察呈正向表现，建议尝试同时运用多个知识点。'
+        return '本次基础题表现良好，可以尝试综合运用多个知识点。'
     return '现有记录还不足以判断掌握程度，可通过这道题进一步确认。'
 
 

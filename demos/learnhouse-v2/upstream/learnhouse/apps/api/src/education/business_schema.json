@@ -6008,6 +6008,7 @@
             "propertyNames": {"format": "uuid"},
             "additionalProperties": {"type": "string", "format": "uuid"}
           },
+          "textbook_practice": {"enum": ["logic_or", "weight_fee", "robot"]},
           "extension_practice": {"const": true},
           "practice_focus": {"enum": ["boundary_condition", "boundary_omission", "output_format_error", "syntax_error"]},
           "saved_assessment": {

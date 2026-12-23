@@ -45,15 +45,36 @@ def locate(book, data, identity=None):
                 knowledge_point_id=None, code=None)
 
 
-def suggest(book, points, aliases):
+def conflicts(left, right):
+    # Explicit negation of two easily confused but different Java concepts.
+    operators = {'逻辑与': 'and', '与运算': 'and', '&&': 'and',
+                 '逻辑或': 'or', '或运算': 'or', '||': 'or'}
+    a, b = operators.get(key(left)), operators.get(key(right))
+    return bool(a and b and a != b)
+
+
+def names(point):
+    return {key(n) for n in (point['label'], *point.get('aliases', []))}
+
+
+def suggest(book, points, aliases=None):
+    aliases = aliases or {}
+    by_name = {}
+    for p in points:
+        for n in names(p):
+            by_name.setdefault(n, []).append(p)
+    counts = {}
+    for r in book['items']:
+        if r['status'] != 'removed':
+            k = key(r['name'])
+            counts[k] = counts.get(k, 0) + 1
     for item in book['items']:
         if item['status'] in ('confirmed','removed'):
             continue
         name = key(item['name'])
-        matches = [p for p in points if key(p['label']) == name]
+        matches = by_name.get(name, [])
         similar = [p for p in points if p['code'] in aliases.get(name, [])]
-        others = [r for r in book['items'] if r['status'] != 'removed' and r is not item
-                  and key(r['name']) == name]
+        others = counts.get(name, 0) > 1
         match = 'conflict' if len(matches)>1 else 'duplicate' if others else (
             'reuse' if matches else 'duplicate' if similar else 'new')
         target = (matches or similar or [{}])[0]
@@ -118,7 +139,15 @@ def modify(book, data):
         target = next((r for r in book['items'] if r['id']==data.get('target_id')),None)
         if not target or target is item or target['status']=='removed':
             raise ValueError('请选择其他有效条目作为合并目标')
-        target.setdefault('aliases',[]).extend([item['name'],*item.get('aliases',[])])
+        if not item['verified']:
+            raise ValueError('合并前请先核对所选条目的出处')
+        if any(conflicts(n, m) for n in (item['name'], *item.get('aliases', []))
+               for m in (target['name'], *target.get('aliases', []))):
+            raise ValueError('逻辑与和逻辑或是不同知识点，不能合并')
+        target['aliases'] = list(dict.fromkeys([*target.get('aliases', []), item['name'], *item.get('aliases', [])]))
+        target.setdefault('merged_sources', []).append({k: item[k] for k in (
+            'id', 'name', 'chapter', 'chapter_title', 'page', 'paragraph', 'quote', 'original', 'passages')})
+        target['merged_sources'].extend(item.get('merged_sources', []))
         item.update(status='removed',merged_into=target['id'])
     else:
         raise ValueError('未知操作')
@@ -139,3 +168,16 @@ def chapter_ranges(chapters, total, start, end):
     if sum(max(0,min(end,c['end'])-max(start,c['start'])+1) for c in result)!=end-start+1:
         raise ValueError('提取范围内的每一页都应有对应章节')
     return result
+
+
+def occurrences(book):
+    selected = []
+    for item in book['items']:
+        if item['status'] != 'confirmed':
+            continue
+        selected.append(item)
+        for ref in item.get('merged_sources', []):
+            # Each selected occurrence remains independently addressable in its own chapter.
+            selected.append(dict(item, **ref, supporting_paragraphs=[
+                p['number'] for p in ref['passages'] if p['number'] != ref['paragraph']]))
+    return selected

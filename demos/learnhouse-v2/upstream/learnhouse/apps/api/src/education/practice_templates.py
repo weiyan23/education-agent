@@ -42,17 +42,67 @@ _TEMPLATES = {
 }
 
 
-async def make_practice(db, actor, course, source, ids, focus):
+def textbook_practice(source, ids, rows, focus, selection):
+    """Offline teacher drafts. Bind the chosen passages before constructing any question."""
+    from src.education.security import fail
+    from src.education.business_routes import assessment_modules
+    assessment_modules()
+    from textbook_generation import confirmed_points
+    targets = {p['code']: str(p['id']) for p in rows}
+    try:
+        points = confirmed_points(source, targets, selection)
+    except ValueError:
+        fail('INVALID_KNOWLEDGE_POINTS', 422, '请核对课程知识点和本章出处')
+    names = {p['name'] for p in points}
+    required = {'logic_or': {'逻辑或'}, 'weight_fee': {'温度分档覆盖'},
+                'robot': {'逻辑或', '分支判断顺序'}}
+    if names != required[focus] or len(targets) != len(ids) or len(names) != len(ids):
+        fail('INVALID_KNOWLEDGE_POINTS', 422, '所选知识点与补练模板不匹配')
+    if focus == 'logic_or':
+        title, prompt, answer, rubric, reason = (
+            '图书馆入馆判断', '图书馆刷校园卡或出示预约码即可入馆。小林没带卡，预约码有效。'
+            '判断 hasCard || validCode 的结果是否为 true。', True,
+            '判断正确得 4 分。', '两个条件有一个成立，逻辑或为真。')
+    elif focus == 'weight_fee':
+        title, prompt, answer, rubric, reason = (
+            '按重量分段计费', '实现 static int fee(int weight)。重量为正整数，不超过 3 千克收 5 元，'
+            '超过 3 千克且不超过 8 千克收 9 元，其他情况收 15 元。返回费用。',
+            'static int fee(int weight) { if (weight <= 3) return 5; if (weight <= 8) return 9; return 15; }',
+            '基本功能 6 分，3 和 8 两个分档点各 2 分。', '两个上界都包含等号，从小到大依次判断。')
+    else:
+        title, prompt, answer, rubric, reason = _TEMPLATES['extension']
+    order = {identity: i for i, identity in enumerate(ids)}
+    points.sort(key=lambda p: order[p['knowledge_point_id']])
+    locator = '；'.join(f"{p['chapter_title'][:32]} · PDF 第 {p['page']} 页第 {p['paragraph']} 段"
+                       for p in points)
+    question = dict(item_id='q1', type='boolean' if focus == 'logic_or' else 'code_text',
+                    maximum_score=4 if focus == 'logic_or' else 10, prompt=prompt, rubric=rubric,
+                    knowledge_point_ids=ids, source_locator=locator,
+                    difficulty={'logic_or':'foundation', 'weight_fee':'standard', 'robot':'challenge'}[focus])
+    if focus != 'logic_or':
+        question['language'] = 'java'
+    if focus != 'robot':
+        question['error_tags'] = ['concept_misconception' if focus == 'logic_or' else 'boundary_omission']
+    ref = dict(resource_version_id=str(source['id']), content_hash=source['content_hash'], locator=locator)
+    return (dict(title=title, body_text='请独立完成本次练习。', questions=[question],
+                 knowledge_point_ids=ids, source_refs=[ref]),
+            dict(answers=[dict(item_id='q1', value=answer, rationale=reason)],
+                 grading_notes='教师选用的教材迁移练习，发布前须核对题目和评分标准。'))
+
+
+async def make_practice(db, actor, course, source, ids, focus, selection=None):
     from src.education import business as b
     from src.education.security import fail
 
-    points = await b.rows(db, """SELECT code FROM ea.knowledge_point
+    points = await b.rows(db, """SELECT id,code FROM ea.knowledge_point
         WHERE org_id=:org AND course_id=:course AND id=ANY(CAST(:ids AS uuid[]))""",
         org=actor.org_id, course=course, ids=ids)
     codes = {p['code'] for p in points}
     extension = focus == 'extension'
     if source['kind'] not in ('source_text', 'lesson') or source['course_id'] != course:
         fail('INVALID_SOURCE_TEXT', 422)
+    if focus in ('logic_or', 'weight_fee', 'robot') and selection:
+        return textbook_practice(source, ids, points, focus, selection)
     if (focus not in _TEMPLATES or len(ids) != len(codes)
             or (extension and codes != {'java.condition', 'java.boolean'})
             or (not extension and codes != {'java.condition'})):

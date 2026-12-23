@@ -181,7 +181,7 @@ async def deterministic_checks(db,actor,v):
         from src.education.practice_templates import make_practice
         material = await b.resource_version(db, actor, v['source_version_id'], 'content.read')
         truth = (content, restricted) == await make_practice(
-            db, actor, v['course_id'], material, ids, v['source_manifest']['focus'])
+            db, actor, v['course_id'], material, ids, v['source_manifest']['focus'], v['source_manifest'].get('textbook_selection'))
     elif v['generation_mode']=='rule_template':
         expected=[('q1','已知 int a = 7, b = 3，表达式 a > b && b > 0 的值是否为 true？',(7>3 and 3>0)),('q2','已知 boolean enabled = false，表达式 !enabled || (5 < 2) 的值是否为 true？',((not False) or (5<2)))]
         truth=len(qs)==len(expected) and all(q['item_id']==item and q['prompt']==prompt and q['type']=='boolean' and keys.get(item) is value for q,(item,prompt,value) in zip(qs,expected))
@@ -297,10 +297,14 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
     if data.get('itemwise') and (not plan or data['mode']!='course_generator' or data.get('run_mode')!='execute'):
         fail('INVALID_ASSESSMENT',422,'逐题生成需要课程组题配置')
     saved = data.get('saved_assessment')
+    practice = data.get('textbook_practice')
+    if practice and (not data.get('textbook_selection') or plan or saved or data.get('practice_focus')
+                     or data.get('extension_practice') or data.get('foundation_practice')):
+        fail('INVALID_ASSESSMENT',422,'请选择教材补练所需的知识点和出处')
     if data.get('textbook_selection') and not (v.get('source_manifest') or {}).get('textbook_task_id'):
         fail('INVALID_ASSESSMENT',422,'教材出处与资料版本不符')
     if (v.get('source_manifest') or {}).get('textbook_task_id'):
-        if not (saved == 'textbook-luna' or data.get('itemwise')):
+        if not (practice or saved == 'textbook-luna' or data.get('itemwise')):
             fail('INVALID_ASSESSMENT',422,'确认后的教材请使用逐题组题或导入教材初测')
     if saved and (not plan or data['mode'] != 'rule_template'):
         fail('INVALID_ASSESSMENT',422,'导入题稿须指定组题配置')
@@ -336,7 +340,7 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
             fail('RESEARCH_NOT_CONNECTED',503,'仅配置好的联调课程可使用合成生成')
         return await generate_research(course_id,request,actor,db,data,c,v)
     if data['budget_limit']!=0:fail('INVALID_RULE_BUDGET',422,'规则模板不消耗模型预算')
-    focus = data.get('practice_focus')
+    focus = practice or data.get('practice_focus')
     if data.get('extension_practice'):
         if focus:
             fail('INVALID_CONTENT', 422)
@@ -350,7 +354,7 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
         b.matching(request,b.course_etag(c));task=str(uuid4());resource=str(uuid4());version=str(uuid4())
         if focus:
             from src.education.practice_templates import make_practice
-            content, restricted = await make_practice(db, actor, course_id, v, data['knowledge_point_ids'], focus)
+            content, restricted = await make_practice(db, actor, course_id, v, data['knowledge_point_ids'], focus, data.get('textbook_selection'))
             await content_valid(db, actor, course_id, content, restricted)
         elif plan:
             instructions = data.get('requirement','').strip() if 'distribution' in plan and not saved else ''
@@ -372,7 +376,8 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
              **({'instructions':instructions} if instructions else {}),
              **({'textbook_selection':data['textbook_selection']} if data.get('textbook_selection') else {}),
              **({'saved_assessment':saved} if saved else {})}
-            if plan else {'rule_template':'java-practice-v1','model_called':False,'focus':focus}
+            if plan else {'rule_template':'java-practice-v1','model_called':False,'focus':focus,
+                          **({'textbook_selection':data['textbook_selection']} if practice else {})}
             if focus else {'rule_template':'java-boolean-v1','model_called':False}),forced=bool(plan or focus or data.get('foundation_practice')) or rules['require_human_review'] or not rules['allow_rule_auto_publish'],actor=actor.principal_id)
         return {'task_id':task,'resource_id':resource,'resource_version_id':version}
     result=await b.write_once(db,actor,request,'generation.rule',data,course_id,change)

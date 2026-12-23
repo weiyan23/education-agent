@@ -25,6 +25,24 @@ def subtype(tag):
     return 'boundary_omission' if tag == 'boundary_condition' else tag
 
 
+def _first_mixed_success(mastery, short, long, refs):
+    """Offer a transfer task after an all-correct mixed assessment without inferring stable mastery."""
+    latest = set(short.get('evidence_ids') or ())
+    if (long.get('overall_trend') != 'first_round' or len(short.get('recent_submission_ids', [])) != 1
+            or not latest.intersection(refs) or not short.get('latest_max_score')
+            or short.get('latest_score') != short['latest_max_score'] or short.get('recent_error_subtypes')):
+        return False
+    types = set()
+    for point in mastery.values():
+        if not latest.intersection(point.get('evidence_ids', [])):
+            continue
+        counts = point.get('counts') or {}
+        if not counts.get('Good') or counts.get('Bad') or counts.get('Unknown'):
+            return False
+        types.update(t for t, c in point.get('by_question_type', {}).items() if c.get('Good'))
+    return {'single_choice', 'boolean', 'short_answer', 'code_text'} <= types
+
+
 def apply_profile(plan, profile, cited):
     fields = profile.get('research_fields') or {}
     envelope = fields.get('profile_dimensions') or {}
@@ -93,6 +111,8 @@ def apply_profile(plan, profile, cited):
         elif (tier == 'stable_basic' and refs and not active and not basic.get('Bad')
               and (basic.get('Good', 0) >= 2 or correct >= 2)
               and trend in ('first_round', 'stable_good', 'improving', None)):
+            strategy, types, level, active = 'extension', ['code_text'], None, []
+        elif not active and correct and _first_mixed_success(mastery, short, long, refs):
             strategy, types, level, active = 'extension', ['code_text'], None, []
         elif active and all(CATEGORIES[r['error_type']] == 'format_or_syntax' for r in active):
             types, level = ['code_text'], None

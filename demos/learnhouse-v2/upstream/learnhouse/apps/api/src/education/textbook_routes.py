@@ -28,8 +28,24 @@ async def access(db, actor, course):
 
 
 async def points(db, actor, course):
-    return b.clean(await b.rows(db, """SELECT id,code,label FROM ea.knowledge_point
-        WHERE org_id=:org AND course_id=:course ORDER BY code,version""",
+    # Course-scoped aliases come from teacher-confirmed, non-archived snapshots.
+    # Knowledge points are immutable. A new textbook revision never rewrites old questions.
+    return b.clean(await b.rows(db, """
+        WITH snapshots AS (
+            SELECT DISTINCT ON (v.resource_id) v.source_manifest
+            FROM ea.resource_version v JOIN ea.resource r ON r.id=v.resource_id
+            WHERE v.org_id=:org AND v.course_id=:course AND r.archived_at IS NULL
+              AND v.source_manifest ? 'textbook_task_id'
+            ORDER BY v.resource_id, v.version DESC
+        ), names AS (
+            SELECT entry->>'knowledge_point_id' AS kp, jsonb_agg(DISTINCT alias) AS aliases
+            FROM snapshots, jsonb_array_elements(source_manifest->'confirmed') entry,
+                 jsonb_array_elements_text(entry->'aliases') alias
+            GROUP BY entry->>'knowledge_point_id'
+        )
+        SELECT p.id,p.code,p.label,coalesce(n.aliases, '[]'::jsonb) AS aliases
+        FROM ea.knowledge_point p LEFT JOIN names n ON n.kp=p.id::text
+        WHERE p.org_id=:org AND p.course_id=:course ORDER BY p.code,p.version""",
         org=actor.org_id,course=course))
 
 
@@ -64,9 +80,15 @@ def summary(row):
     status = book['status']
     error = book.get('error')
     if row['expired'] and status=='parsing':
-        status,error='failed','任务超时，调用结果未知，请联系管理员核查，勿重复提交'
+        status = 'failed'
+        error = ('任务超时，调用结果未知，请联系管理员核查，勿重复提交'
+                 if book.get('mode') == 'live' else '解析中断，可从已上传的教材恢复')
     return dict(id=str(row['id']),title=book['title'],status=status,error=error,
+                point_ids=list(dict.fromkeys(i['knowledge_point_id'] for i in book['items'] if i['status']=='confirmed')),
                 etag=b.etag(row['execution_epoch']),chapter_count=len(book.get('chapters',[])),
+                can_resume=bool(row['expired'] and book['status']=='parsing' and book.get('mode')!='live'),
+                extraction_mode=book.get('mode'), budget_limit=book.get('budget_limit'),
+                spent=book.get('spent') if not book.get('billing_unknown') else None,
                 progress=book['progress'],source_version_id=book.get('source_version_id'),
                 confirmed_count=sum(i['status']=='confirmed' for i in book['items']),
                 pending_count=sum(i['status'] in ('pending','review') for i in book['items']))
@@ -139,7 +161,7 @@ async def detail(course_id:int,task:UUID,chapter:int=0,q:str='',status:str='',pa
                 version=book['version'],pdf_url=f'/api/v1/education/courses/{course_id}/textbooks/{task}/pdf',
                 eligible_count=sum(i['status']=='pending' for i in items),
                 filtered_count=sum(i['status'] in ('pending','review') for i in items),
-                confirmed=[i for i in book['items'] if i['status']=='confirmed'])
+                confirmed=review.occurrences(book))
 
 
 @router.get('/{task}/export')
@@ -147,7 +169,7 @@ async def detail(course_id:int,task:UUID,chapter:int=0,q:str='',status:str='',pa
 async def export(course_id:int,task:UUID,actor=Depends(require_actor),db=Depends(get_db_session)):
     book = (await read(db,actor,course_id,task))['result_refs']
     return dict(title=book['title'],version=book['version'],chapters=book.get('chapters',[]),
-                items=book['items'],confirmed=[r for r in book['items'] if r['status']=='confirmed'])
+                items=book['items'],confirmed=review.occurrences(book))
 
 
 @router.get('/{task}/pages/{page}')
@@ -164,12 +186,6 @@ async def pdf(course_id:int,task:UUID,actor=Depends(require_actor),db=Depends(ge
     data = await b.one(db,"SELECT input_refs->>'pdf' pdf FROM ea.task_run WHERE id=:id",id=task)
     return Response(base64.b64decode(data['pdf']),media_type='application/pdf',
                     headers={'Cache-Control':'private, no-store','Content-Disposition':'inline; filename="chapter.pdf"'})
-
-def matching_sample():
-    # Only the demo runner loads these suggestions. Never bind a point by alias automatically.
-    path = SAMPLES/'textbook-match-demo.json'
-    return {review.key(k):v for k,v in json.loads(path.read_text(encoding='utf8')).items()}
-
 
 def process(book, raw, task):
     for folder in (DEMO.parents[1],DEMO/'integration'):
@@ -202,7 +218,9 @@ def process(book, raw, task):
         try:
             candidates = extract(book,start,end,env,budget=budget)
         finally:
-            book['spent'] = str(budget.state()[0])
+            occupied, error = budget.state()
+            book['spent'] = str(occupied)
+            book['billing_unknown'] = bool(error)
     if not candidates:
         raise ValueError('所选页没有候选知识点，请核对范围')
     book['items'] = [review.locate(book,c) for c in candidates]
@@ -242,7 +260,7 @@ async def worker(actor, course, task, epoch, raw=None):
         if row['execution_epoch']!=epoch or row['expired']:
             return
         if book['status']=='pending':
-            review.suggest(book,await points(db,actor,course),matching_sample())
+            review.suggest(book,await points(db,actor,course))
         await update(db,row,book)
         await db.commit()
 
@@ -254,8 +272,11 @@ async def bind(db, actor, course, item, existing, point_id):
         point = next((p for p in existing if p['id']==point_id),None)
         if not point:
             raise ValueError('请选择本课程的知识点')
+        if any(review.conflicts(n, label) for n in (item['name'], *item.get('aliases', []))
+               for label in (point['label'], *point.get('aliases', []))):
+            raise ValueError('逻辑与和逻辑或必须分别确认')
     else:
-        if any(review.key(p['label'])==review.key(item['name']) for p in existing):
+        if any(review.key(item['name']) in review.names(p) for p in existing):
             raise ValueError('存在同名知识点，请选择复用')
         point = b.clean(await b.one(db,"""INSERT INTO ea.knowledge_point
             (org_id,course_id,code,label,definition) VALUES(:org,:course,:code,:label,CAST(:definition AS jsonb))
@@ -270,7 +291,7 @@ async def snapshot(db, actor, course, task, book):
         AND course_id=:course AND policy_type='course' ORDER BY version DESC LIMIT 1""",
         course=course,org=actor.org_id))
     await b.current_policy(db,actor,course,policy['id'])
-    selected = [i for i in book['items'] if i['status']=='confirmed']
+    selected = review.occurrences(book)
     content = dict(title=book['title'],questions=[],source_refs=[],
                    knowledge_point_ids=list(dict.fromkeys(i['knowledge_point_id'] for i in selected)),
                    body_text='\n\n'.join(dict.fromkeys(
@@ -307,7 +328,20 @@ async def actions(course_id:int,task:UUID,request:Request,background_tasks:Backg
         row = await read(db,actor,course_id,task,True)
         b.matching(request,b.etag(row['execution_epoch']))
         book = row['result_refs']
-        if action=='extract':
+        if action=='resume':
+            # A new epoch invalidates any late result from the previous worker.
+            # Never automatically replay model requests with an uncertain outcome.
+            if not summary(row)['can_resume']:
+                fail('TEXTBOOK_LOCKED',409,'只允许恢复已超时的本地解析或免费回放')
+            raw = None
+            if book.get('mode') != 'saved':
+                stored = await b.one(db, "SELECT input_refs->>'pdf' pdf FROM ea.task_run WHERE id=:id",id=task)
+                raw = base64.b64decode(stored['pdf'], validate=True)
+                if hashlib.sha256(raw).hexdigest() != book['version']:
+                    fail('SOURCE_MISMATCH',409,'上传文件与教材版本不符')
+            book['error'] = None
+            schedule.append((row['execution_epoch']+1, raw))
+        elif action=='extract':
             if book['status']!='ready' and not (book['status']=='failed' and book.get('mode')=='saved'):
                 fail('TEXTBOOK_LOCKED',409,'请勿重复提取')
             start,end = data.get('start'),data.get('end')
@@ -318,6 +352,9 @@ async def actions(course_id:int,task:UUID,request:Request,background_tasks:Backg
             if not any(p['paragraphs'] for p in book['pages'][start-1:end]):
                 raise ValueError('所选范围没有可用文字')
             if data.get('mode')=='live':
+                if sum(len(f"{pg['page']}.{p['number']} {p['text']}\n")
+                       for pg in book['pages'][start-1:end] for p in pg['paragraphs']) > 40001:
+                    raise ValueError('请缩小选页范围，每次最多发送四万字')
                 await require_course(db,actor,course_id,action='content.generate')
                 rules = await b.current_policy(db,actor,course_id)
                 if (not b.generation_env_file() or rules['maximum_task_budget']<=0
@@ -337,7 +374,7 @@ async def actions(course_id:int,task:UUID,request:Request,background_tasks:Backg
             elif data.get('mode')!='saved':
                 raise ValueError('请选择提取方式')
             book.update(status='parsing',progress=55,start=start,end=end,mode=data['mode'],error=None)
-            schedule.append(row['execution_epoch']+1)
+            schedule.append((row['execution_epoch']+1, None))
         else:
             if book['status']!='pending':
                 fail('TEXTBOOK_LOCKED',409)
@@ -345,7 +382,7 @@ async def actions(course_id:int,task:UUID,request:Request,background_tasks:Backg
                             key=f'textbook:{actor.org_id}:{course_id}')
             existing = await points(db,actor,course_id)
             previous = {r['id']:r['match_id'] for r in book['items'] if r['status']=='pending'}
-            review.suggest(book,existing,matching_sample())
+            review.suggest(book,existing)
             if action=='confirm':
                 item = review.editable(book,data.get('id'))
                 await bind(db,actor,course_id,item,existing,data.get('knowledge_point_id'))
@@ -361,8 +398,9 @@ async def actions(course_id:int,task:UUID,request:Request,background_tasks:Backg
                     await bind(db,actor,course_id,item,existing,item['match_id'])
             else:
                 review.modify(book,data)
-            review.suggest(book,existing,matching_sample())
-            if action in ('confirm','batch'):
+            review.suggest(book,existing)
+            if action in ('confirm','batch') or (action=='merge' and any(
+                    i['id']==data.get('target_id') and i['status']=='confirmed' for i in book['items'])):
                 await snapshot(db,actor,course_id,task,book)
         await update(db,row,book)
         return {'id':str(task)}
@@ -371,5 +409,5 @@ async def actions(course_id:int,task:UUID,request:Request,background_tasks:Backg
     except ValueError as exc:
         fail('INVALID_TEXTBOOK',422,str(exc))
     if schedule:
-        background_tasks.add_task(worker,actor,course_id,task,schedule[0])
+        background_tasks.add_task(worker,actor,course_id,task,*schedule[0])
     return summary(await read(db,actor,course_id,task))

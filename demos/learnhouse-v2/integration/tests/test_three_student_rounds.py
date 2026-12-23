@@ -187,7 +187,7 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
             evaluation_id=review['id'], expected_version=revision,
             supersedes_id=previous['id'] if previous else None, reason='合成教师确认成绩'), tag)
 
-    async def recommend(self, uid, version):
+    async def recommend(self, uid, version, concept='java.condition'):
         from src.education.recommendation_grades import next_profile_job
         from src.education.recommendation_worker import run_one
         from src.education.recommendation_import import EVENT
@@ -198,7 +198,7 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
         state = await self.request(student, path + '/learning-state')
         self.assertEqual(state['profile_version_id'], teacher_view['profile_version_id'])
         self.assertFalse(state.get('evidence') or state.get('observations') or state.get('profile_dimensions'))
-        self.assertTrue(teacher_view['profile_dimensions']['knowledge_mastery']['concepts']['java.condition'])
+        self.assertTrue(teacher_view['profile_dimensions']['knowledge_mastery']['concepts'][concept])
         self.assertTrue(teacher_view['evidence'])
         job = await next_profile_job(self.sessions, Decimal(1), self.inputs, allow_demo=True)
         self.assertIsNotNone(job, (uid, version))
@@ -215,7 +215,7 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
             def transport(argv, *, cwd, timeout):
                 # 固定模型返回同一个目标并引用全部有效作答，真实引擎负责时序、错因和选题。
                 calls.append(1)
-                script = CLI.replace("['synthetic-e1']", repr(records))
+                script = CLI.replace("['synthetic-e1']", repr(records)).replace("['java.condition']", repr([concept]))
                 result = subprocess.run([sys.executable, '-B', '-c', script, 'recommend', *argv[2:]],
                                         cwd=cwd, timeout=timeout, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr[-400:])
@@ -237,9 +237,9 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
             event = await self.b.one(db, '''SELECT payload FROM ea.outbox_event
                 WHERE event_type=:event AND aggregate_id=:version''', event=EVENT, version=view['id'])
         need, = event['payload']['practice_plan']['needs']
-        self.assertEqual(need['concept_id'], 'java.condition')
+        self.assertEqual(need['concept_id'], concept)
         self.assertEqual(need.get('mastery_tier'), teacher_view['profile_dimensions'][
-            'knowledge_mastery']['concepts']['java.condition']['mastery_tier'])
+            'knowledge_mastery']['concepts'][concept]['mastery_tier'])
         if os.getenv('EA_QA_ROUNDS_SUMMARY') == '1':
             primary = [r['practice']['position'] for r in view['items'] if r['practice']['primary']]
             dims = teacher_view['profile_dimensions']

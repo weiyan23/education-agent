@@ -1,6 +1,6 @@
 'use client'
 
-import { BooksPanel, Textbook } from './Textbook'
+import { BooksPanel, Textbook, TextbookGap } from './Textbook'
 
 import React, { useEffect, useState, useCallback, useId } from 'react'
 import Link from 'next/link'
@@ -1256,6 +1256,8 @@ function Generator({
   const count = sections.reduce((sum, row) => sum + row.count, 0)
   const total = sections.reduce((sum, row) => sum + row.count * row.points, 0)
   const kindLabel = layout === 'exam' ? '试卷' : '练习'
+  if (gap && point?.code.startsWith('textbook.'))
+    return <TextbookGap course={d} gap={gap} />
   if (gap && (!point || (!executeMode && !offlineGap && (!fixtureMode || point.code !== 'java.condition'))))
     return <Notice>{extension
       ? '进阶练习需要两个知识点。离线模板需要课程中同时有条件分支和布尔表达式，请补齐知识点或选用已审核的综合题。'

@@ -276,18 +276,67 @@ function Range({ book, send }: { book: D; send: (d: D) => void }) {
   )
 }
 
-function Quiz({ course, book }: { course: D; book: D }) {
+export function TextbookGap({ course, gap }: { course: D; gap: D }) {
+  const path = base(String(course.course.id))
+  const list = useBook(path)
+  const [selected, select] = useState('')
+  const target = course.knowledge_points.find((p: D) =>
+    p.code === gap.concept_id && (!gap.knowledge_point_id || p.id === gap.knowledge_point_id))
+  const books = (list.data?.books || []).filter((b: D) => b.point_ids?.includes(target?.id))
+  const current = books.find((b: D) => b.id === selected) || books[0]
+  if (list.error) return <p role="alert">{list.error}</p>
+  if (!list.data) return <p>正在查找已确认的教材出处…</p>
+  if (!current) return <p>当前教师尚无对应出处，请先到课程资料中确认该知识点。</p>
+  return (
+    <section className="tb edu-stack">
+      <select aria-label="补题教材" value={current.id} onChange={(e) => select(e.target.value)}>
+        {books.map((b: D) => <option key={b.id} value={b.id}>{b.title}</option>)}
+      </select>
+      <GapBook key={current.id} course={course} path={path + '/' + current.id} gap={gap} />
+    </section>
+  )
+}
+
+function GapBook({ course, path, gap }: { course: D; path: string; gap: D }) {
+  const { data, error } = useBook(path)
+  if (error) return <p role="alert">{error}</p>
+  if (!data) return <p>正在读取原文…</p>
+  return <Quiz course={course} book={data} gap={gap} />
+}
+
+function Quiz({ course, book, gap }: { course: D; book: D; gap?: D }) {
   const router = useRouter()
-  const [selected, set] = useState<string[]>([]),
-    [live, choose] = useState(false),
+  const rows: D[] = book.confirmed
+  const target = rows.find((p) => p.code === gap?.concept_id &&
+    (!gap?.knowledge_point_id || p.knowledge_point_id === gap.knowledge_point_id))
+  const partner = target && rows.find((p) => p.chapter === target.chapter &&
+    p.knowledge_point_id !== target.knowledge_point_id &&
+    p.name === (target.name === '逻辑或' ? '分支判断顺序' : '逻辑或'))
+  const initial = gap?.strategy === 'extension' && partner && ['逻辑或', '分支判断顺序'].includes(target?.name)
+    ? 'robot' : gap?.strategy === 'foundation' && target?.name === '逻辑或'
+      ? 'logic_or' : gap?.strategy === 'targeted' && target?.name === '温度分档覆盖' ? 'weight_fee' : ''
+  const [selected, set] = useState<string[]>(initial === 'robot' ? [target!.id, partner!.id] : target ? [target.id] : []),
+    [live, choose] = useState(!!gap && !initial),
     [busy, wait] = useState(false),
     [error, fail] = useState('')
-  const rows: D[] = book.confirmed
   const points = selected.map((id) => rows.find((r) => r.id === id)!)
-  const ready = points.length === 4 && points.every((p, i) => p.name === sample[i])
-  const [section, pick] = useState(rows[0]?.chapter)
+  const [practice, setPractice] = useState<string>(initial)
+  const options = [
+    { key: 'logic_or', title: '图书馆入馆判断', names: ['逻辑或'] },
+    { key: 'weight_fee', title: '按重量分段计费', names: ['温度分档覆盖'] },
+    { key: 'robot', title: '机器人充电调度', names: ['逻辑或', '分支判断顺序'] },
+  ]
+  const template = options.find((o) => o.key === practice)
+  const ready = template
+    ? points.length === template.names.length && template.names.every((name) => points.some((p) => p.name === name))
+    : points.length === 4 && points.every((p, i) => p.name === sample[i])
+  const [section, pick] = useState(target?.chapter ?? rows[0]?.chapter)
+  const missingTarget = !!gap && !points.some((p) => p.knowledge_point_id === target?.knowledge_point_id)
+  const kind = gap?.question_types?.[0] || 'code_text'
+  const level = gap?.difficulty === 'basic' ? 'foundation' : gap?.difficulty === 'hard' ? 'challenge' : 'standard'
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy || missingTarget || !points.length || (!live && !ready)) return
     const f = new FormData(e.currentTarget)
     wait(true)
     fail('')
@@ -304,20 +353,21 @@ function Quiz({ course, book }: { course: D; book: D }) {
                 itemwise: true,
                 resource_kind: 'exercise',
                 max_calls: 4,
-                difficulty: 'standard',
+                difficulty: level,
+                ...(gap?.strategy === 'targeted' ? { practice_focus: 'boundary_omission' } : {}),
               }
-            : { mode: 'rule_template', saved_assessment: 'textbook-luna' }),
+            : { mode: 'rule_template', ...(template ? { textbook_practice: template.key } : { saved_assessment: 'textbook-luna' }) }),
           knowledge_point_ids: points.map((p) => p.knowledge_point_id),
           textbook_selection: Object.fromEntries(points.map((p) => [p.knowledge_point_id, p.id])),
           source_version_id: book.source_version_id,
           policy_version_id: course.policy_version_id,
-          requirement: String(f.get('requirement') || '导入教材四题初测'),
+          requirement: String(f.get('requirement') || template?.title || '导入教材四题初测'),
           budget_limit: Number(f.get('budget')),
           max_attempts: 1,
-          assessment: {
+          assessment: template ? undefined : {
             kind: 'exercise',
-            difficulty: 'standard',
-            sections: ['single_choice', 'boolean', 'short_answer', 'code_text'].map((type, i) => ({
+            difficulty: level,
+            sections: gap ? [{ type: kind, count: 1, points: kind === 'code_text' ? 10 : 4 }] : ['single_choice', 'boolean', 'short_answer', 'code_text'].map((type, i) => ({
               type,
               count: 1,
               points: [2, 4, 4, 10][i],
@@ -337,6 +387,8 @@ function Quiz({ course, book }: { course: D; book: D }) {
     }
   }
   if (!rows.length) return <p>请先确认知识点。</p>
+  if (gap?.strategy === 'extension' && !initial)
+    return <p>进阶题需要同章的两个知识点。当前模板需要同时确认逻辑或和分支判断顺序，请核对教材，或先布置题库中的综合题。</p>
   return (
     <form
       className="edu-stack"
@@ -349,8 +401,17 @@ function Quiz({ course, book }: { course: D; book: D }) {
         }
       }}
     >
-      <h2>四题初测 · 20 分</h2>
-      <p>按勾选顺序分配单选 2 分、判断 4 分、简答 4 分、编程 10 分。选不足 4 个时循环使用。</p>
+      <h2>按教材准备练习</h2>
+      <select aria-label="选择练习" value={practice} onChange={(e) => {
+        setPractice(e.target.value)
+        choose(!!gap && !e.target.value)
+        set([])
+      }}>
+        {gap?.strategy !== 'extension' && <option value="">{gap ? '按要求调用模型补一题' : '四题初测 · 20 分'}</option>}
+        {options.filter((o) => !gap || o.key === initial).map((o) => <option key={o.key} value={o.key}>补练模板 · {o.title}</option>)}
+      </select>
+      {template ? <p>请勾选{template.names.join('、')}。将创建一题待审核草稿，不调用模型。</p> : gap ? <p>请核对缺题目标和引用段落。生成后仍需审核、发布和布置。</p> : (
+      <p>按勾选顺序分配单选 2 分、判断 4 分、简答 4 分、编程 10 分。选不足 4 个时循环使用。</p>)}
       <select
         aria-label="选择出题章节"
         value={section}
@@ -374,7 +435,7 @@ function Quiz({ course, book }: { course: D; book: D }) {
               checked={selected.includes(p.id)}
               disabled={
                 !selected.includes(p.id) &&
-                (selected.length >= 4 ||
+                (selected.length >= (template?.names.length || (gap ? 1 : 4)) ||
                   points.some((x) => x.knowledge_point_id === p.knowledge_point_id))
               }
               onChange={(e) =>
@@ -385,24 +446,24 @@ function Quiz({ course, book }: { course: D; book: D }) {
             {selected.includes(p.id) && '（顺序 ' + (selected.indexOf(p.id) + 1) + '）'}
           </label>
         ))}
-      <select
+      {!template && !gap && <select
         aria-label="出题方式"
         value={live ? 'live' : 'saved'}
         onChange={(e) => choose(e.target.value === 'live')}
       >
         <option value="saved">导入已生成初测（免费）</option>
         <option value="live">调用模型重新出题</option>
-      </select>
-      {live ? (
+      </select>}
+      {template ? null : live ? (
         <>
-          <textarea required name="requirement" placeholder="补充出题要求" />
+          <textarea required name="requirement" defaultValue={gap?.requirement} placeholder="补充出题要求" />
           <label>
             预算（元）
             <input name="budget" type="number" min=".000001" step=".000001" required />
           </label>
           <label>
             <input type="checkbox" name="paid" required />
-            同意发送选定教材原文，最多 16 次请求，可能计费
+            同意发送选定教材原文，最多 {gap ? 4 : 16} 次请求，可能计费
           </label>
         </>
       ) : (
@@ -412,8 +473,8 @@ function Quiz({ course, book }: { course: D; book: D }) {
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      <button className="tb-primary" disabled={busy || !points.length || (!live && !ready)}>
-        {live ? '生成初测' : '导入初测草稿'}
+      <button className="tb-primary" disabled={busy || missingTarget || !points.length || (!live && !ready)}>
+        {template ? '创建补练草稿' : gap ? '生成补练' : live ? '生成初测' : '导入初测草稿'}
       </button>
     </form>
   )
@@ -736,6 +797,8 @@ export function Textbook({ id, task, quiz }: { id: string; task: string; quiz: b
         <Quiz book={b} course={course.data} />
       ) : (
         <fieldset disabled={busy}>
+          {b.can_resume && <button onClick={() => send({ action: 'resume' })}>恢复免费解析</button>}
+          {b.extraction_mode === 'live' && <p>提取预算 {b.budget_limit} 元 · {b.spent == null ? '费用待核对' : '已用 ' + b.spent + ' 元'}</p>}
           {b.can_extract && <Range book={b} send={send} />}
           {b.status === 'parsing' && <progress max={100} value={b.progress} />}
           {b.status === 'pending' && (

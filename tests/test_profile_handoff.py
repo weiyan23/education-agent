@@ -32,6 +32,33 @@ def select(plan,profile,resources=None):
 
 
 class HandoffTests(unittest.TestCase):
+    def test_first_mixed_transfer_never_marks_stable_mastery(self):
+        plan, profile = inputs('insufficient_data')
+        dims = profile['research_fields']['profile_dimensions']
+        dims['long_term_performance']['overall_trend'] = 'first_round'
+        short = dims['short_term_state']
+        short.update(recent_submission_ids=['first'], evidence_ids=['event'],
+                     latest_score=20, latest_max_score=20, recent_error_subtypes=[])
+        point = dims['knowledge_mastery']['concepts']['branch']
+        point['counts'] = dict(Good=1, Bad=0, Unknown=0)
+        def strategy():
+            return apply_profile(plan, profile, ['record'])['needs'][0]['strategy']
+        self.assertEqual(strategy(), 'diagnostic')
+        for kind in ('single_choice', 'short_answer', 'code_text'):
+            dims['knowledge_mastery']['concepts'][kind] = dict(
+                evidence_ids=['event'], by_question_type={kind: {'Good': 1}},
+                counts=dict(Good=1, Bad=0, Unknown=0))
+        self.assertEqual(strategy(), 'extension')
+        self.assertEqual(plan['needs'][0]['mastery_tier'], 'insufficient_data')
+        short['latest_score'] = 19
+        self.assertEqual(strategy(), 'diagnostic')
+        short['latest_score'] = 20
+        point['counts']['Unknown'] = 1
+        self.assertEqual(strategy(), 'diagnostic')
+        point['counts']['Unknown'] = 0
+        short['evidence_ids'] = ['unrelated']
+        self.assertEqual(strategy(), 'diagnostic')
+
     def test_latest_submission_wins_over_regraded_old_error(self):
         plan, profile = inputs('stable_basic', 'boundary_omission')
         fields = profile['research_fields']
