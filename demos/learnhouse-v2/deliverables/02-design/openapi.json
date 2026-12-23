@@ -13610,6 +13610,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "textbook_selection": {
+            "description": "已确认资料版本内，课程知识点 UUID 到本次选中教材候选 UUID 的映射",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 50,
+            "propertyNames": {"format": "uuid"},
+            "additionalProperties": {"type": "string", "format": "uuid"}
+          },
           "itemwise": {
             "const": true,
             "description": "逐题调用，max_calls 为每题上限，教师按总题数确认。"
@@ -13783,6 +13791,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "textbook_selection": {
+            "description": "已确认资料版本内，课程知识点 UUID 到本次选中教材候选 UUID 的映射",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 50,
+            "propertyNames": {"format": "uuid"},
+            "additionalProperties": {"type": "string", "format": "uuid"}
+          },
           "extension_practice": {"const": true},
           "practice_focus": {"enum": ["boundary_condition", "boundary_omission", "output_format_error", "syntax_error"]},
           "saved_assessment": {

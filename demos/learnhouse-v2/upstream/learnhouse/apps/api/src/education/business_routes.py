@@ -120,7 +120,7 @@ def assessment_modules():
     return assessment, build_templates
 
 
-async def offline_assessment(db, actor, source, ids, plan, saved=False, instructions=None):
+async def offline_assessment(db, actor, source, ids, plan, saved=False, instructions=None, selection=None):
     assessment, build_templates = assessment_modules()
     targets = {}
     for item in ids:
@@ -134,7 +134,7 @@ async def offline_assessment(db, actor, source, ids, plan, saved=False, instruct
     try:
         if saved == 'textbook-luna':
             from textbook_generation import replay
-            return replay(source, targets, plan)
+            return replay(source, targets, plan, selection)
         if saved:
             from saved_assessment import build_saved
             return build_saved(plan, targets, text, str(source['id']), source['content_hash'], saved)
@@ -176,7 +176,7 @@ async def deterministic_checks(db,actor,v):
             material = await b.resource_version(db, actor, v['source_version_id'], 'content.read')
             truth = (content, restricted) == await offline_assessment(
                 db, actor, material, ids, content['assessment'], v['source_manifest'].get('saved_assessment'),
-                v['source_manifest'].get('instructions'))
+                v['source_manifest'].get('instructions'), v['source_manifest'].get('textbook_selection'))
     elif v['generation_mode']=='rule_template' and (v.get('source_manifest') or {}).get('rule_template') == 'java-practice-v1':
         from src.education.practice_templates import make_practice
         material = await b.resource_version(db, actor, v['source_version_id'], 'content.read')
@@ -297,6 +297,8 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
     if data.get('itemwise') and (not plan or data['mode']!='course_generator' or data.get('run_mode')!='execute'):
         fail('INVALID_ASSESSMENT',422,'逐题生成需要课程组题配置')
     saved = data.get('saved_assessment')
+    if data.get('textbook_selection') and not (v.get('source_manifest') or {}).get('textbook_task_id'):
+        fail('INVALID_ASSESSMENT',422,'教材出处与资料版本不符')
     if (v.get('source_manifest') or {}).get('textbook_task_id'):
         if not (saved == 'textbook-luna' or data.get('itemwise')):
             fail('INVALID_ASSESSMENT',422,'确认后的教材请使用逐题组题或导入教材初测')
@@ -352,7 +354,7 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
             await content_valid(db, actor, course_id, content, restricted)
         elif plan:
             instructions = data.get('requirement','').strip() if 'distribution' in plan and not saved else ''
-            content, restricted = await offline_assessment(db, actor, v, data['knowledge_point_ids'], plan, saved, instructions)
+            content, restricted = await offline_assessment(db, actor, v, data['knowledge_point_ids'], plan, saved, instructions, data.get('textbook_selection'))
             await content_valid(db, actor, course_id, content, restricted)
         else:
             content={'title':'Java 布尔表达式判断练习','body_text':'固定 Java 布尔表达式规则模板；所选资料仅建立来源关联，未进行语义生成。请选择每个表达式的结果。','questions':[{'item_id':'q1','type':'boolean','prompt':'已知 int a = 7, b = 3，表达式 a > b && b > 0 的值是否为 true？','maximum_score':50,'knowledge_point_ids':data['knowledge_point_ids'],'language':'java'},{'item_id':'q2','type':'boolean','prompt':'已知 boolean enabled = false，表达式 !enabled || (5 < 2) 的值是否为 true？','maximum_score':50,'knowledge_point_ids':data['knowledge_point_ids'],'language':'java'}],'knowledge_point_ids':data['knowledge_point_ids'],'source_refs':[{'resource_version_id':str(v['id']),'locator':'课程资料','content_hash':v['content_hash']}]}
@@ -368,6 +370,7 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
         await b.execute(db,"INSERT INTO ea.resource_version(id,org_id,course_id,resource_id,version,source_version_id,generation_task_id,policy_version_id,content,restricted_content,content_hash,processing_state,generation_mode,provenance,source_manifest,forced_review,created_by) VALUES(:id,:org,:course,:resource,1,:source,:task,:policy,CAST(:content AS jsonb),CAST(:restricted AS jsonb),:hash,'ready','rule_template','demo',CAST(:manifest AS jsonb),:forced,:actor)",id=version,org=actor.org_id,course=course_id,resource=resource,source=v['id'],task=task,policy=data['policy_version_id'],content=b.canonical(content),restricted=b.canonical(restricted),hash=b.digest({'content':content,'restricted_content':restricted}),manifest=b.canonical(
             {'rule_template':'java-assessment-v1','model_called':False,'assessment':plan,
              **({'instructions':instructions} if instructions else {}),
+             **({'textbook_selection':data['textbook_selection']} if data.get('textbook_selection') else {}),
              **({'saved_assessment':saved} if saved else {})}
             if plan else {'rule_template':'java-practice-v1','model_called':False,'focus':focus}
             if focus else {'rule_template':'java-boolean-v1','model_called':False}),forced=bool(plan or focus or data.get('foundation_practice')) or rules['require_human_review'] or not rules['allow_rule_auto_publish'],actor=actor.principal_id)
@@ -403,6 +406,8 @@ async def generate_research(course_id, request, actor, db, data, course, source,
     work = []
     pricing = None
     textbook = (source.get('source_manifest') or {}).get('textbook_task_id')
+    if textbook and data.get('textbook_selection'):
+        course_options['textbook_selection'] = data['textbook_selection']
     selected_points = []
     if data.get('itemwise'):
         from item_jobs import progress, retry_rows
@@ -454,7 +459,7 @@ async def generate_research(course_id, request, actor, db, data, course, source,
             try:
                 if textbook:
                     from textbook_generation import confirmed_points, item_snapshot
-                    selected_points.extend(confirmed_points(source, targets))
+                    selected_points.extend(confirmed_points(source, targets, data.get('textbook_selection')))
                     for index in range(len(work)):
                         item_snapshot(source, selected_points, plan, index, data['requirement'], [])
                     return
@@ -467,7 +472,7 @@ async def generate_research(course_id, request, actor, db, data, course, source,
                 )
             except CandidateError as exc:
                 if textbook:
-                    fail(str(exc),422,'请检查已确认知识点、章节范围和单段正文长度（最多 3500 字）')
+                    fail(str(exc),422,'请从教材确认页选择同一章的具体出处，每题所用段落合计最多 3500 字')
                 fail(str(exc),422,'请选择受支持的 Java 知识点及有效的文本资料')
 
     async def reserve():
@@ -623,9 +628,8 @@ async def generate_research(course_id, request, actor, db, data, course, source,
                 source_hash=source['content_hash'])
             version = candidate.versions[-1]
             if textbook:
-                from textbook_generation import annotate, is_sample
-                annotate(version.content['questions'][0], selected_points[index % len(selected_points)], plan,
-                         sample=is_sample(source, selected_points, plan))
+                from textbook_generation import annotate
+                annotate(version.content['questions'][0], selected_points[index % len(selected_points)], plan)
             return version
 
         versions = await collect(work, generate_one, checkpoint)

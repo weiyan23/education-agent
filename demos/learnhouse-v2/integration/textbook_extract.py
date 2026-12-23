@@ -58,7 +58,8 @@ def _candidates(content, sources, limit):
         original = sources.get((page, paragraph), "")
         verified = isinstance(fragment, str) and len(fragment.strip()) >= 2 and fragment in original
         result.append(dict(name=name.strip(), description=description.strip(), page=page,
-                           paragraph=paragraph, quote=original, verified=verified))
+                           paragraph=paragraph, quote=original if verified else (
+                               fragment[:2000] if isinstance(fragment, str) else ""), verified=verified))
     return result
 
 

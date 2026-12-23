@@ -183,6 +183,7 @@
       "page": 4,
       "paragraph": 13,
       "name": "温度分档覆盖",
+      "supporting_paragraphs": [11, 12],
       "code": "java.chapter5.p4.s13.q4",
       "question": {
         "outcome": "question",

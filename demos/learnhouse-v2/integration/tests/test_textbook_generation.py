@@ -46,13 +46,20 @@ class TextbookGenerationTests(unittest.TestCase):
         for row, point in zip(saved["items"], self.points, strict=True):
             point.update(name=row["name"], page=row["page"], paragraph=row["paragraph"],
                          original=row["question"]["items"][0]["quote"])
-        self.source["content"]["body_text"] = "\n".join(p["original"] for p in self.points)
+        from textbook_extract import parse_pdf
+        refs = parse_pdf((EXAMPLE.parent / "think-java-5.pdf").read_bytes())["pages"][3]["paragraphs"][10:13]
+        self.points[-1].update(passages=refs, original=refs[-1]["text"])
+        self.source["content"]["body_text"] = "\n".join(
+            [p["original"] for p in self.points[:3]] + [r["text"] for r in refs])
         with self.assertRaises(ValueError):
             replay(self.source, self.targets, PLAN)
         self.source["source_manifest"]["version"] = saved["version"]
         snapshot = item_snapshot(self.source, self.points, PLAN, 3, "初测", [])
-        self.assertIn("-20", snapshot.requirements[0])
-        self.assertIn("严寒档", snapshot.requirements[0])
+        self.assertEqual("初测", snapshot.requirements[0])
+        for ref in refs:
+            self.assertIn(ref["text"], snapshot.requirements[-1])
+        self.assertIn("-20", snapshot.requirements[-1])
+        self.assertIn("t < 0", snapshot.requirements[-1])
         content, keys = replay(self.source, self.targets, PLAN)
         self.assertIn("未通过审核校验", keys["grading_notes"])
         self.assertIn("第 11、12 段", content["questions"][-1]["source_locator"])
@@ -65,3 +72,19 @@ class TextbookGenerationTests(unittest.TestCase):
         self.points[-1]["paragraph"] += 1
         with self.assertRaises(ValueError):
             replay(self.source, self.targets, PLAN)
+
+    def test_reuse_across_chapters_requires_the_selected_occurrence(self):
+        original = self.points[0]
+        original["id"] = "first"
+        other = dict(original, id="second", chapter=2, page=9, original="第二章的后半段")
+        self.points.append(other)
+        self.source["content"]["body_text"] += "甲" * 5000 + other["original"]
+        targets = {original["code"]: "id0"}
+        for selection in (None, {"id0": "from-another-version"}, {"id1": "second"}):
+            with self.assertRaises(ValueError):
+                confirmed_points(self.source, targets, selection)
+        selected = confirmed_points(self.source, targets, {"id0": "second"})
+        prompt = item_snapshot(self.source, selected, PLAN, 0, "按教材出题", []).requirements[-1]
+        self.assertIn(other["original"], prompt)
+        self.assertNotIn(original["original"], prompt)
+        self.assertEqual(selected[0]["page"], 9)

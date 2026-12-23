@@ -308,6 +308,7 @@ function Quiz({ course, book }: { course: D; book: D }) {
               }
             : { mode: 'rule_template', saved_assessment: 'textbook-luna' }),
           knowledge_point_ids: points.map((p) => p.knowledge_point_id),
+          textbook_selection: Object.fromEntries(points.map((p) => [p.knowledge_point_id, p.id])),
           source_version_id: book.source_version_id,
           policy_version_id: course.policy_version_id,
           requirement: String(f.get('requirement') || '导入教材四题初测'),
@@ -437,6 +438,7 @@ function Drawer({
   const [page, pick] = useState(row.page || 1),
     [paragraph, mark] = useState(row.paragraph || 1),
     [quote, set] = useState(row.quote || '')
+  const [support, setSupport] = useState<number[]>(row.supporting_paragraphs || [])
   const { data, error } = useBook(path + '/pages/' + page)
   const all = useBook(path + '/export')
   const [dirty, markDirty] = useState(false)
@@ -471,6 +473,8 @@ function Drawer({
             page,
             paragraph,
             quote,
+            supporting_paragraphs: support.filter((n) => n !== paragraph),
+            confirm_source: f.has('confirm_source'),
           })
         }}
       >
@@ -491,7 +495,7 @@ function Drawer({
                 min={1}
                 max={book.page_count}
                 value={page}
-                onChange={(e) => pick(Number(e.target.value))}
+                onChange={(e) => { pick(Number(e.target.value)); setSupport([]) }}
               />
             </label>
             <label>
@@ -508,6 +512,13 @@ function Drawer({
             摘录
             <textarea required value={quote} onChange={(e) => set(e.target.value)} />
           </label>
+          {row.id && !row.verified && !locked && (
+            <label>
+              <input type="checkbox" name="confirm_source" key={page + '-' + paragraph + '-' + quote} />
+              我已对照原文，确认该段落支持此知识点
+            </label>
+          )}
+          <p>在下方点击主段落，勾选同页辅助段落。保存后，出题将引用所选原文。</p>
           {!locked && <button>保存修改</button>}
         </fieldset>
       </form>
@@ -517,8 +528,17 @@ function Drawer({
       <div className="tb-source">
         {error ||
           data?.paragraphs.map((p: D) => (
+            <div key={p.number}>
+              <label>
+                <input type="checkbox" disabled={locked || p.number === paragraph}
+                  checked={p.number !== paragraph && support.includes(p.number)}
+                  onChange={(e) => {
+                    markDirty(true)
+                    setSupport(e.target.checked ? [...support, p.number] : support.filter((n) => n !== p.number))
+                  }} />
+                辅助段落 {p.number}
+              </label>
             <button
-              key={p.number}
               disabled={locked}
               aria-pressed={paragraph === p.number}
               onClick={() => {
@@ -529,6 +549,7 @@ function Drawer({
             >
               {p.number}　{p.text}
             </button>
+            </div>
           ))}
       </div>
       {!locked && row.id && (

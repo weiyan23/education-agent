@@ -273,7 +273,9 @@ async def snapshot(db, actor, course, task, book):
     selected = [i for i in book['items'] if i['status']=='confirmed']
     content = dict(title=book['title'],questions=[],source_refs=[],
                    knowledge_point_ids=list(dict.fromkeys(i['knowledge_point_id'] for i in selected)),
-                   body_text='\n\n'.join(dict.fromkeys(i['original'] for i in selected)))
+                   body_text='\n\n'.join(dict.fromkeys(
+                        p['text'] for i in selected for p in review.passages(
+                            book, i['page'], i['paragraph'], i.get('supporting_paragraphs', [])))))
     if not book.get('resource_id'):
         book['resource_id'] = str(uuid4())
         await b.execute(db,"""INSERT INTO ea.resource(id,org_id,course_id,kind,title,owner_id)

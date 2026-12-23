@@ -54,3 +54,18 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.rows[1]['aliases'],['知识点0'])
         self.assertEqual(item['status'],'removed')
         self.assertEqual(len(self.points),46)
+
+    def test_unverified_requires_correction_or_explicit_review(self):
+        row = self.rows[0]
+        row["verified"] = False
+        data = {k: row[k] for k in ("id", "name", "description", "page", "paragraph", "quote")}
+        review.modify(self.book, dict(data, action="edit", verified=True))
+        review.suggest(self.book, self.points, {})
+        self.assertFalse(row["verified"])
+        self.assertEqual(review.eligible(self.rows, dict(ids=[row["id"]])), [])
+        with self.assertRaises(ValueError):
+            review.modify(self.book, dict(data, action="edit", confirm_source=True, quote="无效出处"))
+        review.modify(self.book, dict(data, action="edit", confirm_source=True))
+        self.assertTrue(row["verified"])
+        with self.assertRaises(ValueError):
+            review.modify(self.book, dict(data, action="edit", supporting_paragraphs=[99]))

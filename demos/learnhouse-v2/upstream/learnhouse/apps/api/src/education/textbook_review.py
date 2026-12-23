@@ -13,18 +13,32 @@ def clean(value, limit):
     return value.strip()
 
 
+def passages(book, page, paragraph, supporting):
+    """Resolve only teacher-selected numbers against the stored PDF, never client text."""
+    if not isinstance(supporting, list) or len(supporting) > 20 or any(type(n) is not int or n < 1 for n in supporting):
+        raise ValueError('请在同页选择最多 20 个辅助段落')
+    numbers = set(supporting) | {paragraph}
+    rows = [p for pg in book['pages'] if pg['page'] == page for p in pg['paragraphs'] if p['number'] in numbers]
+    if set(supporting) - {p['number'] for p in rows}:
+        raise ValueError('辅助段落不在该页中')
+    return rows
+
+
 def locate(book, data, identity=None):
     page, paragraph = data.get('page'), data.get('paragraph')
     quote = clean(data.get('quote') or '待补充', 2000)
     if type(page) is not int or type(paragraph) is not int:
         raise ValueError('页码与段落号必须为整数')
-    original = next((p['text'] for pg in book['pages'] if pg['page'] == page
-                     for p in pg['paragraphs'] if p['number'] == paragraph), '')
+    support = data.get('supporting_paragraphs', [])
+    refs = passages(book, page, paragraph, support)
+    original = next((p['text'] for p in refs if p['number'] == paragraph), '')
     chapter = next((i for i, c in enumerate(book['chapters'],1) if c['start'] <= page <= c['end']), 0)
     within = book['start'] <= page <= book['end']
     return dict(id=identity or str(uuid4()), name=clean(data.get('name'),120),
                 description=clean(data.get('description'),1500), page=page, paragraph=paragraph,
                 quote=quote, original=original, chapter=chapter,
+                supporting_paragraphs=sorted(set(support) - {paragraph}),
+                passages=refs,
                 chapter_title=book["chapters"][chapter-1]["title"] if chapter else book["title"],
                 verified=bool(within and chapter and original and ''.join(quote.split()) in ''.join(original.split()) and data.get('quote')
                               and data.get('verified', True)), status='review',
@@ -87,7 +101,17 @@ def modify(book, data):
         return
     item = editable(book,data.get('id'))
     if action=='edit':
-        item.update(locate(book,data,item['id']))
+        # Editing a label must not silently clear an extraction warning.
+        fields = ('page', 'paragraph', 'quote')
+        changed = any(item[k] != data.get(k) for k in fields)
+        checked = data.get('confirm_source') is True
+        edit = dict(data, verified=item['verified'] or changed or checked)
+        if 'supporting_paragraphs' not in edit and item['page'] == data.get('page'):
+            edit['supporting_paragraphs'] = item.get('supporting_paragraphs', [])
+        updated = locate(book, edit, item['id'])
+        if checked and not updated['verified']:
+            raise ValueError('原文仍不匹配，请重新核对页码、段落和摘录')
+        item.update(updated)
     elif action=='remove':
         item['status']='removed'
     elif action=='merge':

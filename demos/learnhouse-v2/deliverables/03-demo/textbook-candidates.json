@@ -273,6 +273,7 @@
   },
   {
     "name": "温度分档覆盖",
+    "supporting_paragraphs": [11, 12],
     "description": "互斥条件保证每次只输出一档",
     "page": 4,
     "paragraph": 13,

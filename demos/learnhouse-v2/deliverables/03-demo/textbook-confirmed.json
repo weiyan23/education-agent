@@ -49,6 +49,7 @@
       "sample_code": "java.chapter5.p4.s13.q4",
       "candidate_code": "42853d5ea0d9-1-4-0035",
       "name": "温度分档覆盖",
+      "supporting_paragraphs": [11, 12],
       "chapter_title": "第 5 章 条件与逻辑",
       "page": 4,
       "paragraph": 13,
