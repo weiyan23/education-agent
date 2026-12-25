@@ -65,11 +65,11 @@ def _eligible(need, item, relations, errors):
 
 
 def _priority(strategy, item, relations):
-    # 同分候选按内容与发布标识固定顺序，避免依赖数据库返回顺序。
+    # 同等匹配时先按题号，再用内容和发布标识区分跨作业同号题。
     stage = TYPES.index(item["type"]) if strategy in ("foundation", "targeted") else 0
     return (stage, relations["same_error_type"] is not True,
             relations["same_question_type"] is not True,
-            item["content_key"], item["item_id"], item["resource_version_id"], item["binding_id"])
+            item["item_id"], item["content_key"], item["resource_version_id"], item["binding_id"])
 
 
 def build_practice_sequence(plan, candidates, *, source_types=None):

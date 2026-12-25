@@ -100,6 +100,16 @@ class HandoffTests(unittest.TestCase):
         self.assertFalse(need['recent_errors'])
         self.assertFalse(need['event_ids'])
 
+    def test_equally_relevant_questions_keep_number_order(self):
+        resource = bank()
+        first = dict(resource['questions'][-1], item_id='q1', prompt='有卡或有预约即可入馆。',
+                     error_tags=['concept_misconception'])
+        second = dict(first, item_id='q2', prompt='收到短信或邮件时是否提醒？')
+        for order in ([first, second], [second, first]):
+            resource['questions'] = order
+            result = select(*inputs('weak_foundation', 'concept_misconception'), [resource])
+            self.assertEqual([q['item_id'] for q in result['items']], ['q1', 'q2'])
+
     def test_boundary(self):
         plan, profile = inputs('needs_consolidation','boundary_omission')
         items = select(plan,profile)['items']
