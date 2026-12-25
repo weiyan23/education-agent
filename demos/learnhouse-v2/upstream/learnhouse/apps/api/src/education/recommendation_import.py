@@ -98,10 +98,13 @@ async def register(db, actor, course, student, expected, request):
     return await b.write_once(db, actor, request, 'recommendation.register', refs, course, insert)
 
 
-async def live_matches(db, actor, course, concepts, profile_id, *, lock):
+async def live_matches(db, actor, course, concepts, profile_id, *, lock, point_id=None):
     if not concepts:
         return []
-    result = await resolve_exercises(db, actor, course, concepts, profile_version_id=profile_id)
+    options = {'profile_version_id': profile_id}
+    if point_id is not None:
+        options['point_id'] = point_id
+    result = await resolve_exercises(db, actor, course, concepts, **options)
     matches = result['items']
     if matches and lock:
         # Publication, assignment and attempt writers lock these same rows.
@@ -118,7 +121,7 @@ async def live_matches(db, actor, course, concepts, profile_id, *, lock):
             WHERE ab.id=ANY(CAST(:ids AS uuid[])) ORDER BY ab.id
             FOR SHARE OF rec,ab,r,m,g""", ids=candidates, student=actor.user_id)
         locked_ids = {str(row['id']) for row in locked}
-        checked = await resolve_exercises(db, actor, course, concepts, profile_version_id=profile_id)
+        checked = await resolve_exercises(db, actor, course, concepts, **options)
         matches = [item for item in checked['items'] if item['binding_id'] in locked_ids]
     return matches
 
@@ -207,24 +210,40 @@ async def teacher_bank_gap(db, actor, course, student, profile_id):
     decision = await _decision_row(db, actor, course, student, None)
     if not decision:
         return None
+    profile = await b.one(db, """SELECT * FROM ea.profile_version
+        WHERE org_id=:org AND course_id=:course AND student_id=:student
+        ORDER BY version DESC LIMIT 1""", org=actor.org_id, course=course, student=student)
+    if not profile or profile_blocked(profile) or str(profile['id']) != str(profile_id):
+        return None
     selection = decision['payload']
+    changed = (str(decision['profile_version_id']) != str(profile_id)
+               and not await same_grade_inputs(db, profile, decision['profile_version_id']))
+    if changed:
+        # 重批改变了诊断，按学生当前可见题库重算缺口，不能复用旧推荐编号。
+        if (profile.get('method_kind') != 'research_prototype'
+                or profile.get('trigger_type') not in ('grade_effective', 'grade_corrected')
+                or not (profile.get('research_fields') or {}).get('profile_dimensions')):
+            return None
+        from src.education.recommendation_grades import _student_actor
+        from research_adapter import AdapterError
+        try:
+            learner = await _student_actor(db, actor.org_id, student)
+        except AdapterError:
+            return None
+        points = await observed_practice_points(db, profile)
+        selection = await _profile_selection(db, learner, profile, points) if points else None
+        if not selection:
+            return None
+    else:
+        _, live = await evidence_scope(db, profile)
+        if set(live) != {str(entry['evidence_id']) for entry in profile['evidence_manifest']}:
+            return None
     if 'practice_sequence' in selection:
         gaps = _gap_outcomes(selection['practice_sequence'])
         missing = [o['concept_id'] for o in gaps]
     else:
         missing = [] if selection['resources'] else selection['concept_ids']
     if selection['decision'] == 'insufficient_evidence' or not missing:
-        return None
-    profile = await b.one(db, """SELECT * FROM ea.profile_version
-        WHERE org_id=:org AND course_id=:course AND student_id=:student
-        ORDER BY version DESC LIMIT 1""", org=actor.org_id, course=course, student=student)
-    if not profile or profile_blocked(profile) or str(profile['id']) != str(profile_id):
-        return None
-    if (str(decision['profile_version_id']) != str(profile_id)
-            and not await same_grade_inputs(db, profile, decision['profile_version_id'])):
-        return None
-    _, live = await evidence_scope(db, profile)
-    if set(live) != {str(entry['evidence_id']) for entry in profile['evidence_manifest']}:
         return None
     gap = {'concept_ids': missing}
     if 'practice_sequence' in selection:
@@ -234,7 +253,7 @@ async def teacher_bank_gap(db, actor, course, student, profile_id):
         for detail in gap['details']:
             if point_id := points.get(detail['concept_id']):
                 detail['knowledge_point_id'] = point_id
-        if selection.get('practice_plan'):
+        if not changed and selection.get('practice_plan'):
             gap['recommendation_id'] = str(decision['id'])
     return gap
 
@@ -447,7 +466,7 @@ async def same_grade_inputs(db, profile, original_id, *, replacements=None):
     return True
 
 
-async def _profile_practice(db, actor, profile, current, points, version):
+async def _profile_selection(db, actor, profile, points):
     """A local rule can bridge regrading without silently spending a second model budget."""
     from recommendation.profile_handoff import apply_profile
     from src.education.recommendation_candidates import resolve_practice_sequence
@@ -463,6 +482,15 @@ async def _profile_practice(db, actor, profile, current, points, version):
     if not all(need.get('v2') for need in plan['needs']):
         return None
     sequence = await resolve_practice_sequence(db, actor, course, plan)
+    return dict(decision=plan['decision'], practice_plan=plan, practice_sequence=sequence)
+
+
+async def _profile_practice(db, actor, profile, current, points, version):
+    selection = await _profile_selection(db, actor, profile, points)
+    if not selection:
+        return None
+    course, student = profile['course_id'], profile['student_id']
+    plan, sequence = selection['practice_plan'], selection['practice_sequence']
     pins = sequence.pop('items')
     for pin in pins:
         pin['knowledge_point_ids'] = {pin['concept_id']: pin['knowledge_point_id']}
@@ -640,8 +668,9 @@ async def _read_sequence(db, actor, profile, snap, view, *, lock):
         return {**view, 'state': state if state in ('deferred','insufficient_evidence') else 'no_content'}
     course, student = snap['course_id'], snap['student_id']
     visible = {}
-    for code in dict.fromkeys(pin['concept_id'] for pin in pins):
-        for item in await live_matches(db, actor, course, [code], str(profile['id']), lock=lock):
+    # 重开推荐时仍核对原编号，避免同代码新版本替换旧题。
+    for code, point in dict.fromkeys((p['concept_id'], p['knowledge_point_id']) for p in pins):
+        for item in await live_matches(db, actor, course, [code], str(profile['id']), lock=lock, point_id=point):
             visible[code, item['binding_id']] = item
     bindings = {p['binding_id'] for p in pins if (p['concept_id'], p['binding_id']) in visible}
     approved = await _approved(db, actor, course, bindings) if bindings else {}

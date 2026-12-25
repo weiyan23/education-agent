@@ -2,6 +2,7 @@
 import json
 import unittest
 
+import test_recommendation_extension_gap as gap
 import test_three_student_rounds as rounds
 
 
@@ -13,6 +14,15 @@ class PracticeOutcomeFlow(unittest.IsolatedAsyncioTestCase):
     submit = rounds.ThreeStudentRounds.submit
     grade = rounds.ThreeStudentRounds.grade
     recommend = rounds.ThreeStudentRounds.recommend
+
+    async def add_focus(self, assignment, focus):
+        async with self.sessions() as db:
+            await self.b.execute(db, """INSERT INTO public.assignment(id,course_id,org_id,title)
+                VALUES(:id,10,1,'专项复测')""", id=assignment)
+            await db.commit()
+        draft, path, check = await gap.ExtensionGapTests.make_draft(self, dict(practice_focus=focus))
+        binding, _ = await rounds.publish_sheet(self, draft, path, check, assignment, '专项复测')
+        return binding
 
     async def test_repeated_problem_and_teacher_correction(self):
         self.initial = await self.prepare(False)
@@ -39,11 +49,15 @@ class PracticeOutcomeFlow(unittest.IsolatedAsyncioTestCase):
             answer_hash=saved['draft_hash'], expected_version=saved['draft_revision']), saved['etag'])
         endpoint = '/submissions/' + receipt['submission_id']
         state_path = '/courses/10/students/3/learning-state'
+        rec = '/courses/10/students/3/recommendations'
+        self.assertFalse((await self.request(student, state_path)).get('practice_outcomes'))
+        targets = {key: await self.add_focus(i, key) for i, key in enumerate(
+            ('boundary_omission', 'output_format_error'), 23)}
         previous = None
-        # Same score, different diagnosis. The second evaluation removes the incorrect
-        # hint to confirm that the fixture detects the boundary from the answer itself.
+        # 前两次从答案识别漏等号，最后一次按教师反馈更换错因。
         score = 7
-        for feedback, status in [('输出格式错误', 'inconclusive'), ('重新核对程序', 'recurring')]:
+        for feedback, status in [('重新核对程序', 'recurring'), ('重新核对程序', 'recurring'),
+                                 ('输出格式错误', 'inconclusive')]:
             revision = previous['revision'] if previous else 0
             tag = self.b.etag(revision)
             review = await self.request(self.teacher, endpoint + '/evaluations', dict(
@@ -70,3 +84,28 @@ class PracticeOutcomeFlow(unittest.IsolatedAsyncioTestCase):
                 await self.request(student, source, expected=403)
                 detail = await self.request(self.teacher, source)
                 self.assertEqual(detail['submission_id'], first if side == 'before' else receipt['submission_id'])
+
+            if revision == 0:
+                current, _, _ = await self.recommend(3, 2)
+            else:
+                current = await self.request(student, rec)
+            # 同分同错因保留原入口，改判后换题并拒绝旧入口。
+            self.assertEqual(current['profile_version_id'], student_view['profile_version_id'])
+            self.assertNotIn('bank_gap', await self.request(self.teacher, rec))
+            chosen, = [r for r in current['items'] if r['practice']['primary']]
+            focus = 'boundary_omission' if status == 'recurring' else 'output_format_error'
+            self.assertEqual(chosen['binding_id'], targets[focus])
+            self.assertNotIn((binding, 'q4'), [(r['binding_id'], r['practice']['item_id'])
+                                               for r in current['items']])
+            link = chosen['open_api_path']
+            if revision == 0:
+                original = link
+            elif revision == 1:
+                self.assertEqual(link, original)
+            else:
+                self.assertIn('输出格式', student_result['suggestion'])
+                await self.request(student, original, expected=409)
+            opened = await self.request(student, link)
+            self.assertEqual(opened['id'], targets[focus])
+            self.assertTrue(opened['personal_available'])
+            self.assertNotIn('answer_key', opened)

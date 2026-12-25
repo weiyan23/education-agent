@@ -49,7 +49,7 @@ def attempt_option(*, opens_at, due_at, max_attempts, attempts, grants, checked_
 
 
 async def resolve_exercises(db, actor, course_id, concept_ids, *, binding_id=None,
-                            profile_version_id=None):
+                            profile_version_id=None, point_id=None):
     if actor.role != 'student':
         fail('SCOPE_DENIED', 403)
     await require_course(db, actor, course_id, student_id=actor.user_id)
@@ -68,11 +68,15 @@ async def resolve_exercises(db, actor, course_id, concept_ids, *, binding_id=Non
         fail('STALE_PROFILE', 409, '画像版本已变化，请刷新推荐')
     targets = list(dict.fromkeys(concept_ids))
     classes = await allowed_class_ids(db, actor, course_id)
+    # 单知识点推荐固定画像引用的编号，旧版按代码查询仍取最新版。
+    if point_id is not None and len(targets) != 1:
+        fail('INVALID_KNOWLEDGE_POINTS', 422)
     items = await b.rows(db, f"""
         WITH targets AS (
             SELECT DISTINCT ON (code) id, code, version
             FROM ea.knowledge_point
             WHERE org_id=:org AND course_id=:course AND code=ANY(CAST(:targets AS text[]))
+              AND (CAST(:point_id AS text) IS NULL OR id::text=CAST(:point_id AS text))
             ORDER BY code, version DESC
         )
         SELECT ab.id AS binding_id, ab.version AS binding_version, rec.id AS recipient_id,
@@ -128,7 +132,7 @@ async def resolve_exercises(db, actor, course_id, concept_ids, *, binding_id=Non
               (COALESCE(v.content->'knowledge_point_ids','[]'::jsonb) @> jsonb_build_array(t.id)))
         ORDER BY ab.id
     """, org=actor.org_id, course=course_id, student=actor.user_id, classes=classes,
-        targets=targets, target_count=len(targets), binding=binding_id)
+        targets=targets, target_count=len(targets), point_id=point_id, binding=binding_id)
     states = (current or {}).get('states') or {}
     usable = []
     for item in items:

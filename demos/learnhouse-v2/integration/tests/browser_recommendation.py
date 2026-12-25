@@ -10,6 +10,58 @@ import test_recommendation_closed_loop as loop
 
 
 class BrowserTests(loop.ClosedLoopTests):
+    async def test_textbook_prefill(self):
+        from playwright.async_api import async_playwright
+        from src.education.recommendation_import import _gap_detail
+        from task3_textbook_fixtures import BRANCH, OR
+
+        points = []
+        async with self.sessions() as db:
+            for code, label, template in [(BRANCH, '分支临界值', 'java.condition'), (OR, '或运算', 'java.boolean')]:
+                row = await self.b.one(db, """INSERT INTO ea.knowledge_point(org_id,course_id,code,label,definition)
+                    VALUES(1,10,:code,:label,CAST(:meta AS jsonb)) RETURNING id""",
+                    code=code, label=label, meta=json.dumps(dict(practice_template_code=template)))
+                points.append(str(row['id']))
+            await db.commit()
+        course = await self.request(self.teacher, '/courses/10')
+        detail = _gap_detail(dict(concept_id=BRANCH, strategy='extension', v2=True))
+        detail['knowledge_point_id'] = points[0]
+        gap = dict(concept_ids=[BRANCH], details=[detail])
+        script = self.root/'gap.js'
+        subprocess.run(['node', str(Path(__file__).with_name('recommendation_browser.cjs')), str(script)],
+                       check=True, timeout=60)
+        pw = await self.enterAsyncContext(async_playwright())
+        browser = await pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'), headless=True)
+        self.addAsyncCleanup(browser.close)
+        page = await browser.new_page()
+        page.set_default_timeout(10000)
+
+        async def serve(route):
+            path = urlsplit(route.request.url).path
+            if path == '/education/gap':
+                html = ('<meta charset="utf-8"><div id="root"></div><script>window.course='
+                        + json.dumps(course) + ';window.testGap=' + json.dumps(gap)
+                        + '</script><script src="/bundle.js"></script>')
+                return await route.fulfill(body=html, content_type='text/html')
+            if path == '/bundle.js':
+                return await route.fulfill(path=script, content_type='application/javascript')
+            return await route.fulfill(json={'items': []})
+
+        await page.route('**/*', serve)
+        await page.goto('http://localhost/education/gap')
+        await page.get_by_role('button', name='预填出题要求').click()
+        self.assertEqual(await page.locator('textarea').input_value(), detail['requirement'])
+        self.assertEqual(await page.locator('input[name=confirm_paid]').count(), 0)
+        async with page.expect_request('**/generation-runs') as sent:
+            await page.get_by_role('button', name='开始生成').click()
+        payload = (await sent.value).post_data_json
+        self.assertEqual(payload['knowledge_point_ids'], points)
+        self.assertTrue(payload['extension_practice'])
+        self.assertEqual(payload['budget_limit'], 0)
+        # 使用页面实际提交的参数调用本地业务接口。
+        task = await self.request(self.teacher, '/courses/10/generation-runs', payload, course['etag'])
+        self.assertEqual(task['status'], 'succeeded')
+
     async def test_closed_loop(self):
         from playwright.async_api import async_playwright
         await self.submit(self.old)

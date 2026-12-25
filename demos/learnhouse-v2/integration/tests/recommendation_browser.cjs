@@ -8,7 +8,8 @@ const shell = `
   import {createRoot} from 'react-dom/client'
   const parts = location.pathname.split('/').slice(2)
   const role = parts[0]
-  const app = parts[1] === 'learning'
+  const app = window.testGap ? <BankGap gap={window.testGap} course={window.course} studentId={4} reload={()=>{}}/>
+    : parts[1] === 'learning'
     ? <LearningState role={role} course={window.course} studentId={2}/>
     : <Workspace role={role} session={{principal:{user_id:role==='student'?2:1}}}
         parts={parts} notify={()=>{}} courses={{data:{items:[window.course.course]}}}/>

@@ -43,7 +43,12 @@ def _result(before, after, target, tested, teacher):
             return ('inconclusive', '这道题答对了，但还不能确认它考查了上次出错的环节。',
                     '请安排标明相同练习重点的题目复测。' if teacher else '建议再做一道针对上次问题的专项题。')
         return ('improved', '本次专项题答对了，未再出现上次的问题。',
-                '换一道同类题确认能否独立完成，暂不据此判断长期掌握。' if teacher else '试着换一道同类题，看看能否独立完成。')
+                '暂停本轮专项补练，后续用新情境检查能否独立完成。' if teacher else '先说说这次做对的关键步骤，再尝试把它用到新情境中。')
+    # 新错因只决定下一步练习，不能证明原问题已经解决。
+    goal = _GOALS.get(_tag(after.get('error_subtype')))
+    if after['status'] == 'Bad' and goal:
+        return ('inconclusive', '这次扣分原因有变化，暂时无法判断原问题是否改善。',
+                f'建议围绕{goal}安排新题。' if teacher else f'请对照本题反馈，重点检查{goal}。')
     return ('inconclusive', '这次作答还不足以判断原问题是否改善。',
             '请核对本次扣分原因，必要时安排同类题复测。' if teacher else '请查看本题反馈，确认需要再练习的步骤。')
 

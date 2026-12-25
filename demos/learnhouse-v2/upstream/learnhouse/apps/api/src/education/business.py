@@ -325,7 +325,13 @@ async def get_course(db,actor,course_id):
                                  'concept_codes':codes,'maximum_task_budget':rules['maximum_task_budget']})
     # 布置作业时沿用课程的成绩复核策略，提交时仍由服务端复核。
     allow_review = bool(policy and policy_rules(policy)['allow_review'])
-    return clean({'allow_review':allow_review,'course':summary,'description':c['description'] or '', 'learnings':c['learnings'] or '', 'chapters':[],'classes':groups,'resources':resources,'bindings':bindings,'policy_version_id':policy['id'] if policy else None,'knowledge_points':await rows(db,'SELECT id,code,label,version FROM ea.knowledge_point WHERE course_id=:course AND org_id=:org ORDER BY code',course=course_id,org=actor.org_id),'capabilities':capabilities,'etag':course_etag(c)})
+    from src.education.practice_templates import template_code
+    points = await rows(db, """SELECT id,code,label,version,definition FROM ea.knowledge_point
+        WHERE course_id=:course AND org_id=:org ORDER BY code""", course=course_id, org=actor.org_id)
+    for point in points:
+        point['practice_template_code'] = template_code(point)
+        del point['definition']
+    return clean({'allow_review':allow_review,'course':summary,'description':c['description'] or '', 'learnings':c['learnings'] or '', 'chapters':[],'classes':groups,'resources':resources,'bindings':bindings,'policy_version_id':policy['id'] if policy else None,'knowledge_points':points,'capabilities':capabilities,'etag':course_etag(c)})
 
 
 def binding_settings(content, data):

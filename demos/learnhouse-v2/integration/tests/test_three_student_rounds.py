@@ -23,6 +23,32 @@ KINDS = ('single_choice', 'boolean', 'short_answer', 'code_text')
 LABELS = {2: '甲', 3: '乙', 4: '丙'}
 
 
+async def publish_sheet(self, draft, checks, check, assignment, title):
+    version = draft['version']
+    tag = version['etag']
+    publish = dict(action='publish', usergroup_id=11, expected_event_no=0, previous_event_id=None,
+                   validation_id=check['id'], review_id=None, policy_version_id=self.policy, reason='离线验收')
+    await self.request(self.teacher, checks + '/publication-events', publish, tag, expected=409)
+    review = await self.request(self.teacher, checks + '/checks', dict(
+        check_kind='human_review', policy_version_id=self.policy, validation_id=check['id'],
+        verdict='approve', reason='合成教师确认题面、答案及教材依据'), tag)
+    publish['review_id'] = review['id']
+    published = await self.request(self.teacher, checks + '/publication-events', publish, tag)
+    questions = draft['content']['questions']
+    rubric = [dict(criterion_id=q['item_id'], item_id=q['item_id'], description=q['rubric'],
+                   maximum_score=q['maximum_score'], knowledge_point_ids=q['knowledge_point_ids'])
+              for q in questions]
+    now = datetime.now(timezone.utc)
+    binding = await self.request(self.teacher, COURSE + '/bindings', dict(
+        assignment_id=assignment, title=title,
+        description='合成学习活动', resource_version_id=version['id'],
+        rubric_version_id=None, new_rubric=dict(criteria=rubric, maximum_score=sum(r['maximum_score'] for r in rubric)),
+        policy_version_id=self.policy, publication_event_id=published['id'], usergroup_id=11,
+        opens_at=(now - timedelta(minutes=1)).isoformat(), due_at=(now + timedelta(days=1)).isoformat(),
+        max_attempts=1, answer_release='after_effective', allow_review=False), self.tag)
+    answers = {a['item_id']: a['value'] for a in draft['restricted_content']['answers']}
+    return binding['id'], answers
+
 @unittest.skipUnless(loop.qa.DEPS, '需要临时 PostgreSQL 和 V2 API 测试依赖')
 class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
     request = loop.ClosedLoopTests.request
@@ -68,7 +94,7 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
             text=source.read_text(encoding='utf8')), self.tag)
         self.source = uploaded['resource_version_id']
 
-    async def prepare(self, followup):
+    async def prepare(self, followup, *, assignment=None):
         """首套使用 12 月 17 日题稿，复测使用同一教材生成不同题，再由教师标注边界专项。"""
         counts = [dict(type=t, count=1, points=p) for t, p in zip(KINDS, (2, 2, 6, 10))]
         plan = dict(kind='exercise', sections=counts, difficulty='standard', duration_minutes=0,
@@ -107,29 +133,9 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
         check = await self.request(self.teacher, checks + '/checks',
                                    dict(check_kind='deterministic', policy_version_id=self.policy), tag)
         self.assertEqual(check['verdict'], 'pass', check)
-        publish = dict(action='publish', usergroup_id=11, expected_event_no=0, previous_event_id=None,
-                       validation_id=check['id'], review_id=None, policy_version_id=self.policy, reason='离线验收')
-        await self.request(self.teacher, checks + '/publication-events', publish, tag, expected=409)
-        review = await self.request(self.teacher, checks + '/checks', dict(
-            check_kind='human_review', policy_version_id=self.policy, validation_id=check['id'],
-            verdict='approve', reason='合成教师确认题面、答案及教材依据'), tag)
-        publish['review_id'] = review['id']
-        published = await self.request(self.teacher, checks + '/publication-events', publish, tag)
-        questions = draft['content']['questions']
-        self.assertEqual(tuple(q['type'] for q in questions), KINDS)
-        rubric = [dict(criterion_id=q['item_id'], item_id=q['item_id'], description=q['rubric'],
-                       maximum_score=q['maximum_score'], knowledge_point_ids=q['knowledge_point_ids'])
-                  for q in questions]
-        now = datetime.now(timezone.utc)
-        binding = await self.request(self.teacher, COURSE + '/bindings', dict(
-            assignment_id=22 if followup else 21, title='条件与分支复测' if followup else '条件与分支初测',
-            description='合成学习活动', resource_version_id=version['id'],
-            rubric_version_id=None, new_rubric=dict(criteria=rubric, maximum_score=20),
-            policy_version_id=self.policy, publication_event_id=published['id'], usergroup_id=11,
-            opens_at=(now - timedelta(minutes=1)).isoformat(), due_at=(now + timedelta(days=1)).isoformat(),
-            max_attempts=1, answer_release='after_effective', allow_review=False), self.tag)
-        answers = {a['item_id']: a['value'] for a in draft['restricted_content']['answers']}
-        return binding['id'], answers
+        self.assertEqual(tuple(q['type'] for q in draft['content']['questions']), KINDS)
+        return await publish_sheet(self, draft, checks, check, assignment or (22 if followup else 21),
+                                   '条件与分支复测' if followup else '条件与分支初测')
 
     async def submit(self, uid, sheet, suggestion=None, *, personal=False):
         student = self.students[uid]
@@ -215,7 +221,7 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
             def transport(argv, *, cwd, timeout):
                 # 固定模型返回同一个目标并引用全部有效作答，真实引擎负责时序、错因和选题。
                 calls.append(1)
-                script = CLI.replace("['synthetic-e1']", repr(records)).replace("['java.condition']", repr([concept]))
+                script = CLI.replace("'java.condition'", repr(concept)).replace("['synthetic-e1']", repr(records))
                 result = subprocess.run([sys.executable, '-B', '-c', script, 'recommend', *argv[2:]],
                                         cwd=cwd, timeout=timeout, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr[-400:])
@@ -243,7 +249,8 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
         if os.getenv('EA_QA_ROUNDS_SUMMARY') == '1':
             primary = [r['practice']['position'] for r in view['items'] if r['practice']['primary']]
             dims = teacher_view['profile_dimensions']
-            print(f"{LABELS[uid]} v{version} {dims['short_term_state']['latest_score']:g}/20 "
+            recent = dims['short_term_state']
+            print(f"{LABELS[uid]} v{version} {recent['latest_score']:g}/{recent['latest_max_score']:g} "
                   f"{dims['long_term_performance']['overall_trend']} {need['strategy']} "
                   f"{view['state']} primary={primary}")
         return view, teacher_view, need
@@ -267,6 +274,7 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
             answers=[dict(item_id='q2', value=values['q2'])])), draft['etag'], method='PUT')
         paused = await self.request(self.teacher, binding, dict(status='paused', reason='题目待复核'),
                                     opened['etag'], method='PATCH')
+        await self.request(student, item['open_api_path'], expected=404)
         private = await self.request(student, '/bindings/'+draft['binding_id'])
         self.assertEqual(private['content_access'], 'withdrawn')
         self.assertFalse(private['question_content'])
@@ -276,6 +284,13 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
         await self.request(self.teacher, binding, dict(status='assigned', reason='复核完成'),
                            paused['etag'], method='PATCH')
         self.assertEqual((await self.request(student, path))['draft'],saved['draft'])
+        # 移出班级后，原链接和已保存的草稿都不能继续使用。
+        async with self.sessions() as db:
+            await self.b.execute(db, 'DELETE FROM public.usergroupuser WHERE usergroup_id=11 AND user_id=2 AND org_id=1')
+            await db.commit()
+        await self.request(student, item['open_api_path'], expected=403)
+        await self.request(student, path+'/submissions', dict(answer_hash=saved['draft_hash'],
+            expected_version=saved['draft_revision']), saved['etag'], expected=403)
 
     async def test_personal_practice_targets_only_the_recommended_item(self):
         from jsonschema import Draft202012Validator
@@ -343,6 +358,11 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
             outcomes = (await self.request(self.teacher, learning))['practice_outcomes']
             self.assertTrue(outcomes)
             self.assertEqual(outcomes[0]['status'], 'improved', outcomes)
+            next_view, _, need = await self.recommend(uid, 2)
+            self.assertEqual(need['strategy'], 'diagnostic')
+            self.assertEqual(next_view['state'], 'ready')
+            self.assertNotIn((source, item_id), [(r['binding_id'], r['practice']['item_id'])
+                                                for r in next_view['items']])
             self.assertEqual(outcomes[0]['after']['item_id'], item_id)
             student_result = (await self.request(student, learning))['practice_outcomes']
             self.assertEqual(student_result[0]['status'], 'improved')
@@ -367,6 +387,28 @@ class ThreeStudentRounds(unittest.IsolatedAsyncioTestCase):
         current = await self.request(self.teacher, learning)
         self.assertEqual(current['practice_outcomes'][0]['status'], 'recurring')
         self.assertEqual(current['practice_outcomes'][0]['after']['score'], 6)
+        private = await self.request(student, private_path)
+        self.assertEqual(private['own_submission_ids'], [receipt['submission_id']])
+        self.assertEqual(len(private['recipient']['attempts']), 1)
+        # 原专项题已做完，没有新题时向教师报告缺口。
+        rec = f'{COURSE}/students/3/recommendations'
+        self.assertFalse((await self.request(student, rec))['items'])
+        gap = (await self.request(self.teacher, rec))['bank_gap']
+        self.assertNotIn('recommendation_id', gap)
+        detail, = gap['details']
+        self.assertEqual(detail['knowledge_point_id'], self.point)
+        self.assertEqual(detail['strategy'], 'targeted')
+        # 换资源编号重新发布同一张卷子，不能填补缺口。
+        async with self.sessions() as db:
+            await self.b.execute(db, "INSERT INTO public.assignment(id,course_id,org_id,title) VALUES(23,10,1,'复测副本')")
+            await db.commit()
+        copy, _ = await self.prepare(True, assignment=23)
+        self.assertNotEqual(copy, source)
+        self.assertFalse((await self.request(student, rec))['items'])
+        self.assertEqual((await self.request(self.teacher, rec))['bank_gap'], gap)
+        if os.getenv('EA_QA_ROUNDS_SUMMARY') == '1':
+            outcome, = current['practice_outcomes']
+            print('乙重批', outcome['after']['score'], outcome['status'], '复制题发布后仍缺', detail['strategy'])
 
     async def mark_program(self, path, score, previous=None):
         revision = previous['revision'] if previous else 0

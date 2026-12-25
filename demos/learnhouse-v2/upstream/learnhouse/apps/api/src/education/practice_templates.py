@@ -90,20 +90,40 @@ def textbook_practice(source, ids, rows, focus, selection):
                  grading_notes='教师选用的教材迁移练习，发布前须核对题目和评分标准。'))
 
 
-async def make_practice(db, actor, course, source, ids, focus, selection=None):
-    from src.education import business as b
-    from src.education.security import fail
+def template_code(point):
+    # 只信任课程目录的显式模板映射，旧课程保留原代码。
+    code = (point.get('definition') or {}).get('practice_template_code', point['code'])
+    return code if code in ('java.condition', 'java.boolean') else None
 
-    points = await b.rows(db, """SELECT id,code FROM ea.knowledge_point
+
+async def _course_points(db, actor, course, ids):
+    from src.education import business as b
+
+    return await b.rows(db, """SELECT id,code,definition FROM ea.knowledge_point
         WHERE org_id=:org AND course_id=:course AND id=ANY(CAST(:ids AS uuid[]))""",
         org=actor.org_id, course=course, ids=ids)
-    codes = {p['code'] for p in points}
+
+
+async def template_codes(db, actor, course, ids):
+    from src.education.security import fail
+    points = await _course_points(db, actor, course, ids)
+    codes = {template_code(p) for p in points}
+    if None in codes or len(codes) != len(ids) or len({p['code'] for p in points}) != len(ids):
+        fail('INVALID_KNOWLEDGE_POINTS', 422, '请核对本课程的模板对应关系和知识点版本')
+    return codes
+
+
+async def make_practice(db, actor, course, source, ids, focus, selection=None):
+    from src.education.security import fail
+
     extension = focus == 'extension'
     if source['kind'] not in ('source_text', 'lesson') or source['course_id'] != course:
         fail('INVALID_SOURCE_TEXT', 422)
     if focus in ('logic_or', 'weight_fee', 'robot') and selection:
+        points = await _course_points(db, actor, course, ids)
         return textbook_practice(source, ids, points, focus, selection)
-    if (focus not in _TEMPLATES or len(ids) != len(codes)
+    codes = await template_codes(db, actor, course, ids)
+    if (focus not in _TEMPLATES
             or (extension and codes != {'java.condition', 'java.boolean'})
             or (not extension and codes != {'java.condition'})):
         fail('INVALID_KNOWLEDGE_POINTS', 422, '请选择与本题匹配的条件分支或布尔表达式知识点')

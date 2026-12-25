@@ -1212,13 +1212,16 @@ function Generator({
   const basicGap = gap?.strategy === 'foundation' || gap?.difficulty === 'basic'
   const extension = gap?.strategy === 'extension'
   const javaPair = ['java.condition', 'java.boolean']
-  const partner = extension && javaPair.includes(point?.code) && points
-    .filter((k: D) => k.code !== point.code && javaPair.includes(k.code))
-    .sort((a: D, b: D) => b.version - a.version)[0]
+  // 模板只决定题目内容，提交时始终使用课程正式编号。
+  const template = (k: D) => k && ('practice_template_code' in k ? k.practice_template_code : k.code)
+  const partners = extension && javaPair.includes(template(point)) ? points
+    .filter((k: D) => k.code !== point.code && template(k) !== template(point) && javaPair.includes(template(k)))
+    .sort((a: D, b: D) => b.version - a.version) : []
+  const partner = partners.length === 1 ? partners[0] : undefined
   const focus = ['boundary_condition', 'boundary_omission', 'syntax_error', 'output_format_error']
     .includes(gap?.error_type) ? gap?.error_type : undefined
-  const offlineGap = extension ? !!partner : gap && (point?.code === 'java.condition' ||
-    (basicGap && point?.code === 'java.boolean'))
+  const offlineGap = extension ? partners.length > 0 : gap && (template(point) === 'java.condition' ||
+    (basicGap && template(point) === 'java.boolean'))
   const prefillMode = offlineGap ? 'rule_template'
     : canExecute ? 'execute' : !extension && fixtureCapability ? 'fixture' : 'rule_template'
   const router = useRouter(),
@@ -1265,7 +1268,7 @@ function Generator({
   const eligibleTargets = points.filter((k: D) => {
     if (gap && k.code === point.code) return k.id === point.id
     if (executeMode) return executeCapability?.concept_codes?.includes(k.code)
-    if (extension) return k.id === partner?.id
+    if (extension) return partners.some((other: D) => other.id === k.id)
     return fixtureMode ? k.code === 'java.condition' : !offline || javaPair.includes(k.code)
   })
   const targets = selected.filter((id) => eligibleTargets.some((point: D) => point.id === id))
@@ -1325,7 +1328,7 @@ function Generator({
           }}>
           <h2>{gap ? '按缺题目标备课' : '按课程资料备课'}</h2>
           {gap && !executeMode && <Notice>当前使用固定题目。若学生已做过相同题目，再次生成也不会重复推荐。</Notice>}
-          {extension && <Notice>进阶题需在同一道编程题中考查两个知识点，审核时请核对实际题意。不会改变该生已有成绩。</Notice>}
+          {extension && <Notice>进阶题需在同一道编程题中考查两个知识点。请在目标知识点中确认另一项，审核时核对实际题意。</Notice>}
           {gap && offlineGap && canExecute && (extension || focus) && (
             <Field label="补题方式">
               <select className={INPUT} value={generationMode} onChange={(event) => {
@@ -1391,11 +1394,12 @@ function Generator({
                 <label key={k.id} className="edu-inline">
                   <input
                     type="checkbox"
-                    disabled={!!gap && (!extension || !executeMode || k.id === point.id)}
+                    disabled={!!gap && (!extension || k.id === point.id)}
                     checked={selected.includes(k.id)}
                     onChange={(e) =>
                       setSelected(
-                        e.target.checked
+                        extension && !executeMode ? [point.id, ...(e.target.checked ? [k.id] : [])]
+                        : e.target.checked
                           ? [...selected, k.id]
                           : selected.filter((x) => x !== k.id)
                       )
@@ -3262,7 +3266,10 @@ function BankGap({ gap, course, studentId, reload }: {
   const [selected, setSelected] = useState<D | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const label = (code: string) => course.knowledge_points?.find((p: D) => p.code === code)?.label || code
+  const label = (code: string) => {
+    const id = gap.details?.find((detail: D) => detail.concept_id === code)?.knowledge_point_id
+    return course.knowledge_points?.find((p: D) => p.code === code && (!id || p.id === id))?.label || code
+  }
   async function rematch() {
     setBusy(true)
     setMessage('')

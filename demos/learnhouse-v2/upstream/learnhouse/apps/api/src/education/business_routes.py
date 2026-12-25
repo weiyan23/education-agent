@@ -363,11 +363,14 @@ async def generate(course_id:int,request:Request,background_tasks:BackgroundTask
         else:
             content={'title':'Java 布尔表达式判断练习','body_text':'固定 Java 布尔表达式规则模板；所选资料仅建立来源关联，未进行语义生成。请选择每个表达式的结果。','questions':[{'item_id':'q1','type':'boolean','prompt':'已知 int a = 7, b = 3，表达式 a > b && b > 0 的值是否为 true？','maximum_score':50,'knowledge_point_ids':data['knowledge_point_ids'],'language':'java'},{'item_id':'q2','type':'boolean','prompt':'已知 boolean enabled = false，表达式 !enabled || (5 < 2) 的值是否为 true？','maximum_score':50,'knowledge_point_ids':data['knowledge_point_ids'],'language':'java'}],'knowledge_point_ids':data['knowledge_point_ids'],'source_refs':[{'resource_version_id':str(v['id']),'locator':'课程资料','content_hash':v['content_hash']}]}
             if data.get('foundation_practice'):
-                point = await b.one(db, "SELECT code FROM ea.knowledge_point WHERE id=:id", id=data['knowledge_point_ids'][0])
-                if len(data['knowledge_point_ids']) != 1 or point['code'] not in ('java.condition', 'java.boolean'):
+                from src.education.practice_templates import template_codes
+                codes = await template_codes(db, actor, course_id, data['knowledge_point_ids'])
+                if len(codes) != 1:
                     fail('INVALID_KNOWLEDGE_POINTS', 422)
                 for question in content['questions']:
                     question['difficulty'] = 'foundation'
+                # 第二题检验只有一个条件成立时的逻辑或。
+                content['questions'][1]['error_tags'] = ['concept_misconception']
             restricted={'answers':[{'item_id':'q1','value':True,'rationale':'两个比较均为 true，逻辑与为 true。'},{'item_id':'q2','value':True,'rationale':'!false 为 true，逻辑或的结果为 true。'}],'grading_notes':'仅对结构化布尔答案作确定性判分；不执行代码。'}
         await b.execute(db,"INSERT INTO ea.task_run(id,org_id,course_id,requested_by,operation,idempotency_key,input_hash,input_refs,result_refs,status,attempt_count,max_attempts,completed_at) VALUES(:id,:org,:course,:actor,'generate',:key,:hash,CAST(:input AS jsonb),CAST(:refs AS jsonb),'succeeded',1,1,now())",id=task,org=actor.org_id,course=course_id,actor=actor.principal_id,key=request.headers['idempotency-key'],hash=b.digest(data),input=b.canonical({'mode':'rule_template','source_version_id':str(v['id']),'policy_version_id':data['policy_version_id']}),refs=b.canonical({'resource_id':resource,'resource_version_id':version}))
         await b.execute(db,"INSERT INTO ea.resource(id,org_id,course_id,kind,title,owner_id) VALUES(:id,:org,:course,'exercise',:title,:actor)",id=resource,org=actor.org_id,course=course_id,title=content['title'],actor=actor.principal_id)

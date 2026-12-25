@@ -41,6 +41,14 @@ class QuestionMatchingTests(unittest.TestCase):
         resources = [resource(question()), resource(question(prompt="判断 x > 5"), version="v2")]
         self.assertEqual(len(match_questions(self.need, resources, set())), 2)
 
+    def test_threshold_scene_and_person_rewrites_preserve_logic(self):
+        def key(text):
+            return question_key(question(prompt=text))
+        self.assertEqual(key('场馆满20人或下雨时关闭。'), key('公园满30人或下雨时关闭。'))
+        self.assertNotEqual(key('场馆未满20人或下雨时关闭。'), key('公园满20人或下雨时关闭。'))
+        self.assertEqual(key('李同学持卡，李同学可以入场吗？'), key('陈同学持卡，陈同学可以入场吗？'))
+        self.assertNotEqual(key('小陈持卡，小王能否入场？'), key('小王持卡，小王能否入场？'))
+
     def test_choice_order(self):
         choices = [{"label":"对"}, {"label":"错"}]
         self.assertEqual(question_key(question(choices=choices)),

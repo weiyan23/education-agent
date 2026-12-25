@@ -4,6 +4,7 @@ Requires pgserver, psycopg, SQLAlchemy, sqlmodel, jsonschema, FastAPI and httpx.
 Always creates its own temporary database; accepts no database URL or credentials.
 """
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -34,6 +35,7 @@ from research_adapter import (CurrentContext, JobContext, PaidAuthorization, Pri
                               ResearchAdapter, Snapshot)
 
 
+@contextmanager
 def test_api(uri, actor_id):
     # Load the production router without booting unrelated LMS/Redis services.
     # Only external app models, session injection and login are substituted.
@@ -64,7 +66,8 @@ def test_api(uri, actor_id):
         app.dependency_overrides[routes.get_db_session] = session
         app.dependency_overrides[routes.require_actor] = lambda: Actor(
             actor_id, 2, 1, 'student', '', 'QA student', '', ())
-        return TestClient(app)
+        with TestClient(app) as client:
+            yield client
 
 
 def fixture_job(store, actor, task, sample, abstain=False):

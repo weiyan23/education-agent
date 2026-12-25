@@ -72,9 +72,33 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(plan['needs'][0]['recent_errors'], [])
 
     def test_foundation(self):
-        result = select(*inputs('weak_foundation','concept_misconception'))
+        resource = bank()
+        for q in resource['questions']:
+            if q['type'] in ('boolean', 'single_choice'):
+                q['error_tags'] = ['concept_misconception']
+        result = select(*inputs('weak_foundation','concept_misconception'), [resource])
         self.assertEqual([i['type'] for i in result['items']],['boolean','single_choice'])
         self.assertTrue(all(i['difficulty']=='basic' for i in result['items']))
+
+    def test_foundation_cannot_use_unrelated_or_untagged_bank(self):
+        # The original shared bank has a boundary question and an untagged choice.
+        result = select(*inputs('weak_foundation', 'concept_misconception'))
+        self.assertEqual((result['state'], result['items']), ('no_content', []))
+
+    def test_legacy_point_must_be_recoverable_from_cited_records_only(self):
+        plan, profile = inputs('needs_consolidation', 'boundary_omission')
+        fields = profile['research_fields']
+        point = fields['profile_dimensions']['knowledge_mastery']['concepts']['branch']
+        del point['knowledge_point_id']
+        issues = fields['exposed_issues']['items']
+        issues.append(dict(issues[0], evidence_id='other', knowledge_point_id='kp2'))
+        profile['evidence_manifest'].append(dict(evidence_id='other', record_id='other-record'))
+        need = apply_profile(plan, profile, ['record'])['needs'][0]
+        self.assertEqual(need['knowledge_point_id'], 'kp')
+        apply_profile(plan, profile, ['record', 'other-record'])
+        self.assertEqual((need['strategy'], need['knowledge_point_id']), ('insufficient_evidence', None))
+        self.assertFalse(need['recent_errors'])
+        self.assertFalse(need['event_ids'])
 
     def test_boundary(self):
         plan, profile = inputs('needs_consolidation','boundary_omission')

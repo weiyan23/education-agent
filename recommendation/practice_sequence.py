@@ -1,5 +1,5 @@
 """按正式 B 的知识目标编排练习，保留每道题的证据。"""
-from .question_matching import TYPES
+from .question_matching import TYPES, matches_error
 
 
 _GOALS = {
@@ -42,6 +42,8 @@ def _eligible(need, item, relations, errors):
     kind, level = item["type"], item["difficulty"]
     if not relations["same_concept"] or kind not in TYPES:
         return False
+    if not matches_error(need, kind, item["error_tags"]):
+        return False
     v2 = need.get("v2")
     basic, medium = ("basic", "medium") if v2 else ("foundation", "standard")
     if strategy == "foundation":
@@ -63,10 +65,11 @@ def _eligible(need, item, relations, errors):
 
 
 def _priority(strategy, item, relations):
-    # 先按学习阶段，再比较错误和题型；同优先级保持原有作业顺序。
+    # 同分候选按内容与发布标识固定顺序，避免依赖数据库返回顺序。
     stage = TYPES.index(item["type"]) if strategy in ("foundation", "targeted") else 0
     return (stage, relations["same_error_type"] is not True,
-            relations["same_question_type"] is not True)
+            relations["same_question_type"] is not True,
+            item["content_key"], item["item_id"], item["resource_version_id"], item["binding_id"])
 
 
 def build_practice_sequence(plan, candidates, *, source_types=None):

@@ -10,6 +10,9 @@ async def _approved(db, actor, course, bindings):
     # 审核必须对应本次发布的资源版本和策略，自动发布不能代替教师审核。
     rows = await b.rows(db, """
         SELECT ab.id AS binding_id, v.id AS resource_version_id, pub.id AS publication_event_id,
+               ARRAY(SELECT k.id::text FROM ea.knowledge_point k
+                     WHERE k.org_id=ab.org_id AND k.course_id=ab.course_id
+                       AND v.content->'knowledge_point_ids' @> jsonb_build_array(k.id)) AS point_ids,
                v.content->'questions' AS questions, COALESCE(v.content->>'difficulty',v.source_manifest->>'difficulty') AS difficulty
         FROM ea.assignment_binding ab
         JOIN ea.resource_version v ON v.id=ab.resource_version_id
@@ -29,6 +32,13 @@ async def _approved(db, actor, course, bindings):
               WHERE later.resource_version_id=v.id AND later.check_kind='human_review'
                 AND later.verdict='reject' AND later.created_at>=c.created_at)
     """, org=actor.org_id, course=course, bindings=list(bindings))
+    # 综合题的每个编号都必须属于本课程和该资源，保留原题序。
+    for row in rows:
+        allowed = set(row["point_ids"])
+        for question in row["questions"] or []:
+            ids = question.get("knowledge_point_ids")
+            if not isinstance(ids, list) or not all(isinstance(i, str) and i in allowed for i in ids):
+                question["knowledge_point_ids"] = []
     return {str(row["binding_id"]): row for row in rows}
 
 
@@ -69,7 +79,11 @@ async def resolve_question_candidates(db, actor, course_id, plan, *, include_sup
         code = need["concept_id"]
         if need["strategy"] == "insufficient_evidence":
             continue
-        items = await ri.live_matches(db, actor, course_id, [code], version, lock=True)
+        point = need.get("knowledge_point_id")
+        if need.get("v2") and not point:
+            groups[code] = (need, [])
+            continue
+        items = await ri.live_matches(db, actor, course_id, [code], version, lock=True, point_id=point)
         groups[code] = (need, items)
         bindings.update(item["binding_id"] for item in items)
     if not bindings:
@@ -122,7 +136,7 @@ async def _source_types(db, profile, plan):
         if need.get("v2"):
             # 混合作业中，同一证据可能对应多个题，必须逐题核对。
             sources = [r for r in rows if r['code'] == code and str(r['id']) in need['event_ids']
-                       and r['kind'] and r['grade_id']]
+                       and r['kind'] and r['grade_id'] and live.get(str(r['id'])) == need.get('knowledge_point_id')]
             if {str(r['id']) for r in sources} != set(need['event_ids']):
                 fail("UNMAPPED_EVIDENCE", 409)
             for issue in need['recent_errors']:

@@ -66,17 +66,21 @@ def apply_profile(plan, profile, cited):
         code = need['concept_id']
         point = mastery.get(code, {})
         tier = point.get('mastery_tier')
+        # Explicit null means pending. Only old snapshots that omit the field may
+        # recover a unique target from their own cited, item-level observations.
         kp = point.get('knowledge_point_id')
+        if not isinstance(kp, str) or not kp.strip() or kp != kp.strip():
+            kp = None
         basic = point.get('by_difficulty', {}).get('basic', {})
         kinds = point.get('by_question_type', {})
-        refs = [eid for eid in point.get('evidence_ids', []) if mapping.get(eid) in cited]
+        refs = [eid for eid in point.get('evidence_ids', []) if eid in mapping and mapping[eid] in cited]
         rows = []
         for issue in issues:
             if issue.get('concept_code') != code or issue.get('status') not in ('Bad','bad'):
                 continue
             eid = issue.get('evidence_id')
             tag = subtype(issue.get('error_subtype') or issue.get('error_type'))
-            if mapping.get(eid) not in cited or (kp and issue.get('knowledge_point_id') != kp):
+            if eid not in mapping or mapping[eid] not in cited or (kp and issue.get('knowledge_point_id') != kp):
                 continue
             if tag not in CATEGORIES or issue.get('error_category', CATEGORIES[tag]) != CATEGORIES[tag]:
                 continue
@@ -88,6 +92,13 @@ def apply_profile(plan, profile, cited):
                              grade_id=(issue.get('effective_grade') or {}).get('grade_revision_id'),
                              submission_id=issue.get('submission_id'), binding_id=issue.get('binding_id'),
                              level=difficulty(issue.get('source_difficulty'))))
+        if 'knowledge_point_id' not in point and code in mastery:
+            ids = [row['knowledge_point_id'] for row in rows]
+            if ids and all(isinstance(i, str) and i.strip() and i == i.strip() == ids[0] for i in ids):
+                kp = ids[0]
+        if not kp:
+            # No confirmed target means no recommendations and no teacher bank gap.
+            refs, rows = [], []
         # The recent window can contain two rounds. Its evidence_ids refer only to
         # the most recent submission. A corrected earlier grade cannot resurrect its errors.
         latest_ids = set(short.get('evidence_ids') or ())

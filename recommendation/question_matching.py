@@ -11,10 +11,28 @@ TYPES = ("boolean", "single_choice", "short_answer", "code_text")
 LEVELS = ("foundation", "standard", "challenge")
 
 
-def _normalize(text):
-    # 保留大小写和比较运算符，忽略排版及单纯换数。
+# Replace the subject of a threshold statement only. Keep the predicate,
+# negation, units, operators and consequences as part of the fingerprint.
+_SCENE = re.compile(
+    r"(^|[。！？，,;；!?])((?:(?!未|不|非|无|没|若|当|且|或|和|满|超过|低于|高于|达到|至少|至多)[一-龥]){2,10})"
+    r"(?=(?:未满|满|不超过|超过|低于|高于|达到|至少|至多)\s*#)"
+)
+_PERSON = re.compile(
+    r"(?:小(?!于|数|时|题|组|写|计|节|费|车|学|区)[一-龥]|[一-龥]同学)"
+    r"(?=只有|有|没|持|带|能否|是否|可以|需|的|在|买|要|和|与|[，,。?？])"
+)
+
+
+def _normalize(text, names):
     text = " ".join(unicodedata.normalize("NFKC", text).split())
-    return re.sub(r"\d+(?:\.\d+)?", "#", text)
+    text = re.sub(r"\d+(?:\.\d+)?", "#", text)
+    # Preserve co-reference: two different people cannot collapse to one.
+
+    def slot(match):
+        return f"<人{names.setdefault(match[0], len(names))}>"
+
+    text = _PERSON.sub(slot, text)
+    return _SCENE.sub(r"\1<对象>", text)
 
 
 def question_key(question):
@@ -22,13 +40,24 @@ def question_key(question):
     prompt = question.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
         return None
-    labels = sorted(_normalize(choice["label"]) for choice in question.get("choices", []))
-    return _normalize(prompt), tuple(labels)
+    names = {}
+    stem = _normalize(prompt, names)
+    labels = sorted(_normalize(choice["label"], names) for choice in question.get("choices", []))
+    return stem, tuple(labels)
+
+
+def matches_error(need, kind, tags):
+    """V2 主练习须检验已确认的错因。无错因的诊断题仍按知识点选。"""
+    if not need.get('v2') or not need.get('recent_errors'):
+        return True
+    if need["strategy"] == "targeted" and kind in ("boolean", "single_choice") and not tags:
+        return True  # 未标注的前置题只能辅助，不能替代专项编程题。
+    return any(error['error_type'] in tags for error in need['recent_errors'])
 
 
 def match_questions(need, resources, completed, *, include_support=False):
     """resources 为已授权、已审核的资源，completed 为已提交题目的内容键。"""
-    if need["strategy"] == "insufficient_evidence":
+    if need["strategy"] == "insufficient_evidence" or (need.get("v2") and not need.get("knowledge_point_id")):
         return []
     code = need["concept_id"]
     types = need["preferred_types"] or TYPES
@@ -49,7 +78,10 @@ def match_questions(need, resources, completed, *, include_support=False):
             item = question.get("item_id")
             if not isinstance(item, str) or not item.strip() or counts[item] != 1:
                 continue
-            if point not in question.get("knowledge_point_ids", []):
+            ids = question.get("knowledge_point_ids")
+            if (not isinstance(ids, list) or point not in ids
+                    or not all(isinstance(i, str) and i.strip() and i == i.strip() for i in ids)
+                    or len(ids) != len(set(ids))):
                 continue
             kind = question.get("type")
             if kind not in TYPES:
@@ -78,6 +110,8 @@ def match_questions(need, resources, completed, *, include_support=False):
                 tags = [subtype(t) for t in tags]
                 if question.get('error_subtype'):
                     tags.append(subtype(question['error_subtype']))
+            if not matches_error(need, kind, tags):
+                continue
             # 编排时待匹配关系明确后去重，避免无标签副本抢占专项题。
             if not include_support:
                 seen.add(key)
@@ -87,5 +121,5 @@ def match_questions(need, resources, completed, *, include_support=False):
                                             "resource_version_id", "publication_event_id")}
             result.append(dict(pin, item_id=item, type=kind, difficulty=difficulty,
                                concept_id=code, knowledge_point_id=point, error_tags=list(tags),
-                               content_key=digest, composite=len(set(question["knowledge_point_ids"])) > 1))
+                               content_key=digest, composite=len(ids) > 1))
     return result
