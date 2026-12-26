@@ -117,6 +117,8 @@ class TextbookRounds(unittest.IsolatedAsyncioTestCase):
         rows = [dict(item_id=f'q{i}', score=n, feedback='正确') for i,n in enumerate(scores,1)]
         if issue == 'or':
             rows[1].update(feedback='误认为两个条件要同时成立', misconception='混淆逻辑或与逻辑与')
+        if issue == 'format':
+            rows[-1].update(feedback='仅输出格式错误')
         if issue == 'boundary':
             rows[-1].update(feedback='分段条件遗漏等号', boundary_issue='分档临界点未包含等号')
         evaluation = await self.request(self.teacher,path+'/evaluations',dict(
@@ -195,6 +197,10 @@ class TextbookRounds(unittest.IsolatedAsyncioTestCase):
         detail = await self.request(self.teacher,url,dict(action='add',**alias),merged['etag'])
         updated = (await self.request(self.teacher,path+'/export'))['items'][-1]
         self.assertEqual(updated['match_id'],logical['knowledge_point_id'])
+        view = await self.request(self.teacher, COURSE+'/students/2/learning-state')
+        canonical, = [p for p in view['knowledge_point_catalog'] if p['id'] == logical['knowledge_point_id']]
+        self.assertEqual(canonical['code'], logical['code'])
+        self.assertIn('或运算', canonical['aliases'])
         self.assertEqual(updated['status'],'pending')
         await self.request(self.teacher,url,dict(action='confirm',id=updated['id']),detail['etag'],422)
         await self.request(self.teacher,url,dict(action='batch',ids=[updated['id']]),merged['etag'],409)
@@ -242,8 +248,17 @@ class TextbookRounds(unittest.IsolatedAsyncioTestCase):
             point = self.points[index]
             self.assertEqual(need['knowledge_point_id'], point['knowledge_point_id'])
             self.assertEqual(need['concept_id'],point['code'])
-            self.assertEqual(set(teacher['profile_dimensions']['knowledge_mastery']['concepts']),
+            mastery = teacher['profile_dimensions']['knowledge_mastery']['concepts']
+            # 画像也列出课程中尚未作答的考点，只比较有本轮作答的四项。
+            self.assertEqual({c for c, row in mastery.items() if sum(row['counts'].values())},
                              {p['code'] for p in self.points})
+            catalog = {k['code']: k['id'] for k in teacher['knowledge_point_catalog']}
+            for p in self.points:
+                self.assertEqual(catalog[p['code']], p['knowledge_point_id'])
+                self.assertEqual(mastery[p['code']]['knowledge_point_id'], p['knowledge_point_id'])
+            for c in set(mastery).difference(p['code'] for p in self.points):
+                self.assertEqual(mastery[c]['state'], 'unknown')
+                self.assertEqual(mastery[c]['evidence_ids'], [])
             views[uid] = view
         self.assertEqual(views[4]['state'],'deferred')
         url = COURSE+'/students/4/recommendations'
@@ -278,7 +293,7 @@ class TextbookRounds(unittest.IsolatedAsyncioTestCase):
             if uid == 3:
                 initial = await self.grade(sid,[10])
                 self.assertEqual((await self.request(self.teacher,learning))['practice_outcomes'][0]['status'],'improved')
-                await self.grade(sid,[6],initial,'boundary')
+                corrected = await self.grade(sid,[8],initial,'boundary')  # 仅漏掉 3 千克，按量规扣 2 分。
             if uid == 4:
                 await self.grade(sid,[10])
             after = await self.request(self.teacher,learning)
@@ -289,6 +304,16 @@ class TextbookRounds(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result[0]['status'],'improved')
             elif uid == 3:
                 self.assertEqual(result[0]['status'],'recurring')
+                self.assertEqual(after['practice_outcomes'][0]['after']['score'], 8)
+                await self.grade(sid,[8],corrected,'format')
+                revised = await self.request(self.teacher,learning)
+                self.assertNotEqual(revised['profile_version_id'],after['profile_version_id'])
+                self.assertEqual(revised['profile_dimensions']['learning_behavior']['submission_count'],2)
+                latest, = revised['practice_outcomes']
+                self.assertEqual(latest['status'],'inconclusive')
+                self.assertIn('输出格式', latest['suggestion'])
+                self.assertEqual(latest['knowledge_point_id'],self.points[3]['knowledge_point_id'])
+                self.assertEqual(latest['after']['score'],8)
             else:
                 self.assertFalse(any(x['status']=='improved' for x in result))
             self.assertEqual((await self.request(student,'/bindings/'+sheet[0]))['own_submission_ids'],[])

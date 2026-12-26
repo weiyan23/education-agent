@@ -1,0 +1,172 @@
+{\rtf1\ansi\ansicpg936\deff0\nouicompat
+{\fonttbl{\f0\fnil\fcharset134 Microsoft YaHei;}{\f1\fnil\fcharset0 Consolas;}}
+{\colortbl ;\red34\green34\blue34;\red27\green54\blue93;\red44\green82\blue130;\red180\green190\blue204;\red237\green242\blue247;\red120\green60\blue10;}
+\paperw11906\paperh16838\margl1440\margr1440\margt1440\margb1440
+\pard\qc\sb120\sa180\f0\fs34\cf2\b \u30740?\u31350?\u20869?\u23481?\u20108?\u-248?\u21160?\u24577?\u23398?\u29983?\u30011?\u20687?\u-247?\u-230?\u21442?\u-32765?\u25991?\u29486?\u19982?\u20195?\u30721?\u22797?\u29992?\u-29708?\u26126?\b0\par
+\pard\qj\sl276\slmult1\sb40\sa40\li0\f0\fs20\cf1 \u-26503?\u30446?\u21517?\u31216?\u-230?\u22522?\u20110?\u22810?\u26234?\u-32515?\u20307?\u21327?\u20316?\u30340?\u26234?\u-32515?\u25945?\u-32590?\u31995?\u32479?\u-248?Education Agent / LearnHouse V2\u-247?\par
+\pard\qj\sl276\slmult1\sb40\sa40\li0\f0\fs20\cf1 \u27169?\u22359?\u-29409?\u-29405?\u-230?\u26131?\u26472?\u31232?\u-248?\u30740?\u31350?\u20869?\u23481?\u20108?\u-230?\u21160?\u24577?\u23398?\u29983?\u30011?\u20687?\u19982?\u23398?\u24773?\u23545?\u29031?\u-247?    \u26356?\u26032?\u26085?\u26399?\u-230?2026 \u24180? 12 \u26376? 22 \u26085?\par
+\pard\qj\sl276\slmult1\sb60\sa140\li0\f0\fs19\cf6 \u30331?\u-29776?\u21407?\u21017?\u-230?\u26412?\u25991?\u20214?\u20005?\u26684?\u-29776?\u24405?\u26412?\u-26503?\u30446?\u23454?\u-27067?\u21442?\u-32765?\u12289?\u22797?\u29992?\u19982?\u23545?\u29031?\u30340?\u30495?\u23454?\u21457?\u-30616?/\u-26492?\u21360?\u26412?\u23398?\u26415?\u25991?\u29486?\u-244?\u26126?\u30830?\u-29708?\u26126?\u-28663?\u29992?\u29702?\u30001?\u12289?\u21407?\u26041?\u27861?\u20248?\u21155?\u19982?\u26412?\u-26503?\u30446?\u-27512?\u23545?\u24615?\u25913?\u-28709?\u-229?\u24037?\u31243?\u26550?\u26500?\u21319?\u32423?\u22343?\u22914?\u23454?\u26631?\u27880?\u-244?\u32477?\u19981?\u-31142?\u26500?\u25110?\u20266?\u-28640?\u20219?\u20309?\u21442?\u-32765?\u25991?\u29486?\u12290?\par
+\pard\ql\sb240\sa100\f0\fs26\cf2\b \u19968?\u12289?\u26680?\u24515?\u30011?\u20687?\u21442?\u-32765?\u-29766?\u25991?\u-230?Embracing Imperfection\u-248?ACL 2025\u-247?\b0\par
+\pard\ql\sb160\sa80\f0\fs22\cf3\b 1. \u25991?\u29486?\u22522?\u26412?\u20449?\u24687?\u19982?\u24320?\u28304?\u28335?\u28304?\b0\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 \u8226? \u-29766?\u25991?\u20840?\u31216?\u-230?Embracing Imperfection: Simulating Students with Diverse Cognitive Levels Using LLM-based Agents\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 \u8226? \u20316?\u-32763?\u19982?\u21457?\u-30616?\u-230?Tao Wu, Jingyuan Chen, Wang Lin, Mengze Li, Yumeng Zhu, Ang Li, Kun Kuang, Fei Wu\u-248?ACL 2025 / arXiv:2505.19997\u-244?https://arxiv.org/abs/2505.19997\u-247?\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 \u8226? \u19978?\u28216?\u24320?\u28304?\u20179?\u24211?\u-230?https://github.com/McCartney01/student_sim\u-248?\u26680?\u26597?\u25552?\u20132?\u-230?8e670a4c3e58833b3435440d961946d6a13aa687\u-247?\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 \u8226? \u24320?\u28304?\u-29768?\u21487?\u-230?MIT \u-29768?\u21487?\u-248?Copyright (c) 2024 Gustavo Ye\u-247?\u-244?\u26412?\u-26503?\u30446?\u22312? profiling/LICENSE \u20013?\u21407?\u25991?\u20445?\u30041?\u-29768?\u21487?\u19982?\u29256?\u26435?\u22768?\u26126?\u12290?\par
+\pard\ql\sb160\sa80\f0\fs22\cf3\b 2. \u20026?\u20160?\u20040?\u-28663?\u29992?\u-28711?\u31687?\u-29766?\u25991?\u-248?\u-28663?\u22411?\u20381?\u25454?\u-247?\b0\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 1. \u21487?\u-30237?\u-28214?\u30340?\u-29715?\u20041?\u30011?\u20687?\u26367?\u20195?\u-24879?\u30418?\u25484?\u25569?\u27010?\u29575?\u-230?\u20256?\u32479?\u30693?\u-29754?\u-28675?\u-29142?\u-248?\u22914? BKT/DKT\u-247?\u20165?\u-28781?\u20986?\u21333?\u19968?\u25484?\u25569?\u27010?\u29575?\u26631?\u-28209?\u-244?\u26080?\u27861?\u-30237?\u-28214?\u23398?\u29983?\u-27367?\u22312?\u21738?\u20010?\u-29715?\u27861?\u32467?\u26500?\u12289?\u27010?\u24565?\u20559?\u24046?\u25110?\u-28743?\u30028?\u26465?\u20214?\u12290?\u-29723?\u-29766?\u25991?\u22522?\u20110?\u21382?\u21490?\u20195?\u30721?\u26500?\u24314?\u24102?\u-32278?\u28982?\u-29715?\u-30208?\u24402?\u22240?\u30340?\u8220?\u-29788?\u30693?\u21407?\u22411?\u-248?Cognitive Prototype\u-247?\u8221?\u-244?\u19982?\u26412?\u-26503?\u30446?\u8220?\u-29759?\u25454?\u20248?\u20808?\u12289?\u21521?\u25945?\u24072?\u23398?\u24773?\u-26507?\u19982?\u25512?\u-31920?\u27169?\u22359? C \u25552?\u20379?\u21487?\u-30237?\u-28214?\u30011?\u20687?\u8221?\u30340?\u30446?\u26631?\u-25896?\u24230?\u19968?\u-32268?\u12290?\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 2. Training-Free \u19982?\u23567?\u26679?\u26412?\u20919?\u21551?\u21160?\u21451?\u22909?\u-230?\u26080?\u-26880?\u22823?\u-30268?\u27169?\u26631?\u27880?\u25968?\u25454?\u-29779?\u32451?\u21442?\u25968?\u21270?\u28145?\u24230?\u23398?\u20064?\u27169?\u22411?\u-244?\u20165?\u20381?\u-29354?\u22823?\u-29715?\u-30208?\u27169?\u22411?\u25552?\u21462?\u19982?\u32467?\u26500?\u21270?\u-32678?\u21512?\u21363?\u21487?\u-28720?\u-30644?\u-244?\u-28670?\u21512?\u-29698?\u31243?\u21021?\u26399?\u25968?\u25454?\u-28209?\u26377?\u-27056?\u26102?\u30340?\u21407?\u22411?\u26500?\u24314?\u19982?\u25945?\u23398?\u-31683?\u22320?\u12290?\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 3. \u25552?\u21462?\u8212?\u27719?\u24635?\u20998?\u23618?\u32467?\u26500?\u28165?\u26224?\u-230?\u19978?\u28216?\u23558?\u8220?\u21333?\u-26472?\u20316?\u31572?\u20998?\u26512?\u8221?\u19982?\u8220?\u25353?\u30693?\u-29754?\u28857?\u27719?\u24635?\u8221?\u-30237?\u-32730?\u-244?\u20415?\u20110?\u26412?\u-26503?\u30446?\u21518?\u32493?\u25913?\u-28640?\u25104?\u22686?\u-28209?\u26356?\u26032?\u12289?\u28151?\u21512?\u-26472?\u22411?\u25193?\u23637?\u20197?\u21450?\u21463?\u25511?\u23458?\u-30270?\u-30270?\u27979?\u-30835?\u21512?\u12290?\par
+\pard\ql\sb160\sa80\f0\fs22\cf3\b 3. \u21407?\u-29766?\u25991?\u26041?\u27861?\u20248?\u21155?\u20998?\u26512?\u19982?\u26412?\u-26503?\u30446?\u-27512?\u23545?\u24615?\u25913?\u-28640?\b0\par
+\trowd\trgaph108\trleft0
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u20998?\u26512?\u32500?\u24230?\b0\cell
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u21407?\u-29766?\u25991?\u26041?\u27861?\u29305?\u28857? / \u23616?\u-27056?\b0\cell
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u30740?\u31350?\u20869?\u23481?\u20108?\u-27512?\u23545?\u24615?\u24037?\u31243?\u25913?\u-28640?\b0\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u20027?\u-30335?\u20248?\u21183?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 1) \u20811?\u26381? LLM \u23436?\u32654?\u21161?\u25163?\u20559?\u-30271?\u-244?\u26174?\u24335?\u20445?\u30041?\u21382?\u21490?\u-27367?\u-29713?\u19982?\u-29788?\u30693?\u23616?\u-27056?\u-229?\line 2) \u20195?\u30721?\u32423?\u-29759?\u25454?\u21487?\u-27366?\u23450?\u21040?\u20855?\u20307?\u-26472?\u24178?\u19982?\u31243?\u24207?\u-229?\line 3) MIT \u21327?\u-29778?\u12289?\u27169?\u22359?\u21270?\u28165?\u26224?\u12289?\u26080?\u-28211?\u22411?\u-29779?\u32451?\u26694?\u26550?\u-32730?\u21512?\u12290?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u20445?\u30041?\u8220?\u21333?\u-26472?\u-29759?\u25454?\u-27366?\u23450? + \u25353?\u30693?\u-29754?\u28857?\u23450?\u24615?\u24635?\u32467?\u8221?\u30340?\u26680?\u24515?\u24605?\u24819?\u-244?\u23558?\u20854?\u21319?\u32423?\u20026?\u-26782?\u21521?\u30495?\u23454?\u25945?\u23398?\u20840?\u27969?\u31243?\u30340?\u22312?\u32447?\u21160?\u24577?\u30011?\u20687?\u24341?\u25806?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u23616?\u-27056?\u19968?\u-230?\u21482?\u22686?\u19981?\u25913?\u-244?\u32570?\u23569?\u25913?\u20998?\u19982?\u25764?\u26435?\u22833?\u25928?\u-28211?\u24314?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u-26782?\u21521?\u-26791?\u24577?\u21382?\u21490?\u27169?\u25311?\u-244?\u20551?\u-29762?\u21382?\u21490?\u-29776?\u24405?\u27704?\u19981?\u21464?\u26356?\u-244?\u26080?\u27861?\u22788?\u29702?\u25945?\u24072?\u25913?\u20998?\u12289?\u21516?\u20998?\u25913?\u-27367?\u22240?\u12289?\u-28672?\u29677?\u25110?\u31508?\u-29776?\u25764?\u26435?\u12290?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u26032?\u22686? profiling/events.py\u12289?reconstruction.py\u12289?version_store.py\u12289?pipeline.py \u21450? V2 grade_corrected \u-28211?\u24314?\u26426?\u21046?\u-244?\u23454?\u29616?\u26087?\u29256?\u26174?\u24335?\u22833?\u25928?\u12289?\u32531?\u23384?\u25351?\u32441?\u32431?\u20928?\u-28211?\u31639?\u19982?\u29256?\u26412?\u-27394?\u-28211?\u24314?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u23616?\u-27056?\u20108?\u-230?\u24378?\u-30644?\u-28781?\u20986? 1\u8211?5 \u20998?\u21046?\u-244?\u32570?\u20047?\u26410?\u30693?\u24577?\u-28743?\u30028?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u21407? summarize_kc \u24378?\u21046?\u27169?\u22411?\u25171? 1\u8211?5 \u20998?\u-244?\u-29759?\u25454?\u19981?\u-29261?\u25110?\u30683?\u30462?\u26102?\u26131?\u20266?\u-28640?\u30830?\u23450?\u24615?\u25484?\u25569?\u24230?\u12290?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u24443?\u24213?\u31227?\u-27036? 1\u8211?5 \u20998?\u-28781?\u20986?\u-244?\u25913?\u29992? Good/Bad/Unknown/no_observation \u23450?\u24615?\u-29791?\u25968?\u-229?\u26410?\u31572?\u26032?\u30693?\u-29754?\u28857?\u20445?\u30041? unknown\u-244?\u23458?\u-30270?\u-26472?\u26080?\u-30237?\u-28214?\u26080?\u-29756?\u-29715?\u20445?\u30041?\u8220?\u-27367?\u22240?\u24453?\u30830?\u-29788?\u8221?\u-244?\u20004?\u-28818?\u-29776?\u24405?\u20445?\u30041?\u8220?\u-27265?\u26399?\u25484?\u25569?\u24453?\u-30270?\u23519?\u8221?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u23616?\u-27056?\u19977?\u-230?\u30452?\u25509?\u-28781?\u20837?\u22806?\u-28440? desc/error_desc\u-244?\u28151?\u28102?\u30495?\u20540?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u21407?\u27969?\u31243?\u30452?\u25509?\u23558?\u-26492?\u32622?\u-27367?\u-29713?\u25551?\u-28688?\u21890?\u32473?\u25552?\u31034?\u-29747?\u-244?\u26131?\u25226?\u22806?\u-28440?\u20551?\u-29762?\u24403?\u25104?\u23398?\u29983?\u30495?\u23454?\u-27154?\u-26472?\u12290?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u21093?\u31163?\u22806?\u-28440?\u25551?\u-28688?\u-28781?\u20837?\u-244?\u24378?\u21046?\u20165?\u30001?\u-26472?\u24178?\u12289?\u23398?\u29983?\u21407?\u31572?\u26696?\u12289?\u-28656?\u-26472?\u24471?\u20998?\u12289?\u25945?\u24072?\u-29756?\u-29715?\u19982?\u21463?\u25511?\u-30270?\u27979?\u26500?\u25104?\u-28781?\u20837?\u-244?\u26126?\u30830?\u21306?\u20998?\u27169?\u22411?\u25512?\u26029?\u19982?\u23458?\u-30270?\u20107?\u23454?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u23616?\u-27056?\u22235?\u-230?\u-28211?\u22411? GraphRAG \u26816?\u32034?\u19982?\u32570?\u20047?\u24182?\u21457?/\u26469?\u28304?\u-26988?\u31163?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u20381?\u-29354? nano_graphrag \u19982?\u21521?\u-28209?\u23884?\u20837?\u-244?\u26080?\u20107?\u21153?\u24182?\u21457?\u12289?\u24130?\u31561?\u12289?\u26469?\u28304?\u-26988?\u31163?\u19982?\u22810?\u-26472?\u22411?\u25903?\u25345?\u12290?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u25913?\u29992?\u-29698?\u31243?\u27491?\u24335?\u30693?\u-29754?\u28857?\u30446?\u24405?\u31934?\u30830? ID \u26816?\u32034?\u-248?\u21547?\u25913?\u21517?/\u21035?\u21517?\u21512?\u24182?\u-30268?\u-31997?\u21270?\u-247?\u12289?SQLite / PostgreSQL ea \u21452?\u27169?\u29256?\u26412?\u25345?\u20037?\u21270?\u12289?real/demo \u26469?\u28304?\u-26988?\u31163?\u-244?\u24182?\u25193?\u23637?\u20026?\u28151?\u21512?\u22235?\u-26472?\u22411?\u20116?\u32500?\u21160?\u24577?\u30011?\u20687?\u12290?\cell
+\row
+\pard\ql\sb160\sa80\f0\fs22\cf3\b 4. \u19978?\u28216?\u28304?\u30721?\u19982?\u26412?\u-26503?\u30446?\u23545?\u24212?\u20462?\u25913?\b0\par
+\trowd\trgaph108\trleft0
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx2600
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx4900
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u19978?\u28216?\u20179?\u24211?\u-28440?\u20998?\b0\cell
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u26412?\u-26503?\u30446?\u20301?\u32622?\b0\cell
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u22788?\u29702?\u26041?\u24335?\b0\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx2600
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx4900
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 src/prompt.py\u-248?get_library / summarize_kc / retrieve\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 profiling/prompts.py\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u19977?\u27573?\u21407?\u25991?\u20445?\u30041?\u23545?\u29031?\u-229?\u24403?\u21069?\u20165?\u20351?\u29992? summarize_kc \u30446?\u26631?\u-28440?\u20998?\u-244?\u20854?\u20313?\u27169?\u26495?\u26410?\u21551?\u29992?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx2600
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx4900
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 StudentProfile.insert\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 profiling/student_profile.py\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u-32278?\u-30644?\u32452?\u-30523?\u-26472?\u30446?\u19982?\u23398?\u29983?\u20195?\u30721?\u-244?\u19981?\u20256?\u20837? desc/error_desc\u-229?\u25913?\u20026?\u-28656?\u26465?\u25552?\u21462?\u26367?\u20195? GraphRAG\u-244?\u-30619?\u29992?\u25143?\u12289?\u21010?\u20998?\u19982?\u26469?\u28304?\u26657?\u-25972?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx2600
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx4900
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 generate_desc_for_every_kc\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 profiling/student_profile.py\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u20445?\u30041?\u25353?\u30693?\u-29754?\u28857?\u27719?\u24635? Good/Bad \u27969?\u31243?\u-244?\u26032?\u22686? Unknown \u19982?\u32467?\u26500?\u21270?\u-29791?\u25968?\u-244?\u31227?\u-27036? 1\u8211?5 \u20998?\u-28781?\u20986?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx2600
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx4900
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 retrieve\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 profiling/student_profile.py\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u25913?\u20889?\u20026?\u22522?\u20110?\u27491?\u24335?\u30693?\u-29754?\u28857? ID \u30340?\u31934?\u30830?\u26816?\u32034?\u-244?\u26410?\u-28735?\u20837?\u19978?\u28216?\u22270?\u26816?\u32034?\u31639?\u27861?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx2600
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx4900
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u26681?\u30446?\u24405? LICENSE\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 profiling/LICENSE\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u21407?\u25991?\u20445?\u30041? MIT \u-29768?\u21487?\u19982?\u29256?\u26435?\u22768?\u26126?\u12290?\cell
+\row
+\pard\qj\sl276\slmult1\sb80\sa80\li0\f0\fs19\cf6 \u-28743?\u30028?\u22768?\u26126?\u-230?\u26410?\u24341?\u20837? GraphRAG \u24341?\u25806?\u12289?\u21521?\u-28209?\u23884?\u20837?\u12289?\u19978?\u28216? 50 \u32447?\u31243?\u25209?\u22788?\u29702?\u12289?\u23398?\u29983?\u31572?\u26696?\u27169?\u25311?\u-248?sbs.py\u-247?\u19982?\u19978?\u28216?\u27169?\u22411?\u23553?\u-30523?\u-229?\u-25972?\u-29759?\u21253?\u21547?\u28304?\u30721?\u26680?\u23545?\u12289?\u31163?\u32447?\u22238?\u24402?\u19982?\u30495?\u23454? API \u23454?\u27979?\u-244?\u19981?\u23459?\u31216?\u20026?\u21407?\u-29766?\u25991?\u22797?\u29616?\u12290?\par
+\pard\ql\sb240\sa100\f0\fs26\cf2\b \u20108?\u12289?\u20854?\u20182?\u30495?\u23454?\u23545?\u29031?\u19982?\u19978?\u19979?\u28216?\u-28743?\u30028?\u21442?\u-32765?\u-29766?\u25991?\b0\par
+\pard\qj\sl276\slmult1\sb80\sa80\li0\f0\fs21\cf1 \u20197?\u19979? 5 \u31687?\u30495?\u23454?\u21457?\u-30616?/\u-26492?\u21360?\u26412?\u-29766?\u25991?\u20027?\u-30335?\u29992?\u20110?\u26126?\u30830?\u19978?\u19979?\u28216?\u27169?\u22359?\u-32692?\u-29405?\u23545?\u29031?\u19982?\u26550?\u26500?\u26597?\u26032?\u-28743?\u30028?\u-244?\u26412?\u20179?\u24211?\u26410?\u30452?\u25509?\u-28735?\u20837?\u20854?\u28304?\u30721?\u-244?\u19981?\u31216?\u20026?\u-29766?\u25991?\u22797?\u29616?\u-230?\par
+\trowd\trgaph108\trleft0
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clcbpat5\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u31616?\u31216?\u19982?\u27169?\u22359?\b0\cell
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u30495?\u23454?\u25991?\u29486?\u20449?\u24687?\b0\cell
+\pard\intbl\ql\sb60\sa60\f0\fs19\cf1\b \u20511?\u-28044?\u24605?\u-29201?\u12289?\u20248?\u21155?\u26435?\u-30623?\u19982?\u26412?\u-26503?\u30446?\u21462?\u-32243?\b0\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 CBEGRec\line \u-248?\u25512?\u-31920?\u27169?\u22359? C \u23545?\u29031?\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 CBEGRec: Learning Path Recommendation via Concept Bundling and Exercise Generation\line Haotian Zhang \u31561?\u-248?KDD 2026\u-244?github.com/sosweetzhang/CBEGRec\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u20511?\u-28044?\u8220?\u30446?\u26631?\u30693?\u-29754?\u28857?\u32452?\u21512?\u-248?Concept Bundling\u-247?\u8221?\u-28663?\u-26472?\u24605?\u-29201?\u-229?\u21051?\u24847?\u19981?\u-28217?\u29992?\u20854?\u27010?\u29575?\u21069?\u27839?\u-248?KT\u-247?\u25110?\u29109?\u-29756?\u20998?\u-27128?\u20540?\u-244?\u-28545?\u20813?\u22312?\u32570?\u20047? KT \u26657?\u20934?\u26679?\u26412?\u26102?\u-28781?\u20986?\u20266?\u31934?\u20934?\u24230?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 EduAgentQG\line \u-248?\u20986?\u-26472?\u27169?\u22359? A \u23545?\u29031?\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 EduAgentQG: Multi-Agent Personalized Mathematics Question Generation with Explicit Diversity and Objective-Aware Evaluation\line Rui Jia \u31561?\u-248?arXiv:2511.11635\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u20165?\u20511?\u-28044?\u8220?\u-30268?\u21010?\u8212?\u20986?\u-26472?\u8212?\u27714?\u-30237?\u19982?\u25945?\u-32590?\u23457?\u26680?\u8212?\u26368?\u32456?\u26657?\u-25972?\u8221?\u30340?\u30446?\u26631?\u-25999?\u21160?\u20998?\u24037?\u19982?\u26377?\u-27056?\u27425?\u20462?\u-29790?\u24605?\u-29201?\u-229?\u26410?\u-28735?\u31227?\u20854?\u28304?\u30721?\u21450?\u25968?\u23398?\u-26946?\u24230?\u-27366?\u28857?\u-26472?\u24211?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 CODE-GEN\line \u-248?\u20986?\u-26472?\u23457?\u26680?\u23545?\u29031?\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 CODE-GEN: A Human-in-the-Loop RAG-Based Agentic AI System for Multiple-Choice Question Generation\u-248?arXiv:2604.03926\u-244?2026\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u21442?\u-32765?\u20854?\u22810?\u32500?\u25945?\u23398?\u-29756?\u20272?\u32500?\u24230?\u19982?\u24037?\u20855?\u25191?\u-30644?\u-25972?\u-29759?\u24605?\u24819?\u-244?\u-28670?\u-28339?\u20026?\u26412?\u-26503?\u30446?\u22810?\u32500?\u23457?\u26680?\u-248?\u21076?\u-27036?\u19981?\u-28670?\u29992?\u30340?\u32431?\u-28663?\u25321?\u-26472?\u24178?\u25200?\u-26503?\u32500?\u24230?\u-247?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 DeepTutor\line \u-248?\u31995?\u32479?\u26550?\u26500?\u23545?\u29031?\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 DeepTutor: Towards Agentic Personalized Tutoring\line HKU Data Science Lab\u-248?arXiv:2604.26962\u-244?2026\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u20316?\u20026?\u8220?\u-26791?\u24577?\u30693?\u-29754?\u-27366?\u23450? + \u21160?\u24577?\u23398?\u20064?\u-32763?\u-29776?\u24518?\u8221?\u31995?\u32479?\u-27155?\u29615?\u26550?\u26500?\u30340?\u27178?\u21521?\u23545?\u29031?\u21442?\u-32765?\u-244?\u26410?\u30452?\u25509?\u24341?\u20837?\u28304?\u30721?\u12290?\cell
+\row
+\trowd\trgaph108\trleft0
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx1700
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx5250
+\clbrdrt\brdrs\brdrw10\brdrcf4\clbrdrl\brdrs\brdrw10\brdrcf4\clbrdrb\brdrs\brdrw10\brdrcf4\clbrdrr\brdrs\brdrw10\brdrcf4\cellx9000
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 PROGFEED \u23454?\u-29759?\line \u-248?\u-28720?\u-30644?\u-29759?\u25454?\u23545?\u29031?\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 A Classroom Study of LLM-generated Feedback Intervention in Introductory Programming\line Hasnain Heickal, Andrew Lan\u-248?PMLR Vol. 339, IRAISE 2026, pp. 12-21\u-247?\cell
+\pard\intbl\ql\sb60\sa60\sl250\slmult1\f0\fs19\cf1 \u23454?\u-29759?\u23545?\u27604?\u-32278?\u28982?\u-29715?\u-30208?\u25552?\u31034?\u19982?\u22833?\u-29403?\u27979?\u-29739?\u29992?\u20363?\u21453?\u-26232?\u23545?\u32534?\u31243?\u23398?\u20064?\u30340?\u24433?\u21709?\u-244?\u25512?\u21160?\u30740?\u31350?\u20108?\u26126?\u30830?\u21306?\u20998?\u25191?\u-30644?\u-30270?\u27979?\u19982?\u25484?\u25569?\u25512?\u26029?\u12290?\cell
+\row
+\pard\ql\sb240\sa100\f0\fs26\cf2\b \u19977?\u12289?V2.2 \u19982?\u31532?\u19977?\u21608?\u21160?\u24577?\u23398?\u29983?\u30011?\u20687?\u24037?\u31243?\u21319?\u32423?\u30331?\u-29776?\u-248?\u-26786?\u-26467?\u22806?\u-29766?\u25991?\u22797?\u29616?\u22768?\u26126?\u-247?\b0\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 1. \u31532?\u20108?\u21608? V2.2 \u21319?\u32423?\u-248?2026-12-17\u-247?\u-230?\u22312? profiling/mixed_analyzer.py\u12289?profiling_runner.py\u12289?business.py\u12289?business_routes.py\u12289?EducationApp.tsx \u20013?\u23436?\u25104?\u20102?\u28151?\u21512?\u22235?\u-26472?\u22411?\u-28656?\u-26472?\u20998?\u26512?\u12289?\u21452?\u23618?\u-27367?\u-29713?\u20998?\u31867?\u-248?\u30693?\u-29754?\u29702?\u-30237? / \u-28743?\u30028?\u19982?\u23457?\u-26472?\u24453?\u22797?\u26680? / \u26684?\u24335?\u19982?\u-29715?\u27861?\u-247?\u12289?\u20116?\u32500?\u21160?\u24577?\u30011?\u20687?\u-32678?\u21512?\u-244?\u20197?\u21450?\u22522?\u20110?\u21407?\u29983? ea.evidence_event(source_type='observation', judgment_source='self_report') \u30340?\u24773?\u32490?\u19982?\u23398?\u20064?\u21160?\u26426?\u20027?\u21160?\u-32278?\u25253?\u-28217?\u-26938?\u20837?\u21475?\u12290?\par
+\pard\qj\sl276\slmult1\sb80\sa80\li240\f0\fs21\cf1 2. \u31532?\u19977?\u21608?\u26032?\u30693?\u-29754?\u28857?\u25509?\u20837?\u19982?\u23398?\u24773?\u-27155?\u29615?\u21319?\u32423?\u-248?2026-12-22\u-247?\u-230?\u26032?\u22686? knowledge_point_resolver.py\u-244?\u21319?\u32423? mixed_analyzer.py\u12289?profiling_runner.py\u12289?practice_outcome.py\u12289?business.py\u12289?TeacherOverview.tsx \u19982? EducationApp.tsx\u-244?\u23436?\u25104?\u20102?\u25945?\u26448?\u26032?\u30830?\u-29788?\u30693?\u-29754?\u28857?\u25509?\u20837?\u-248?\u26410?\u31572?=unknown\u12289?\u26410?\u30830?\u-29788?\u20505?\u-28663?\u-26503?\u25490?\u-27036?\u-247?\u12289?\u27491?\u24335?\u30693?\u-29754?\u28857?\u25913?\u21517?\u19982?\u21035?\u21517?\u21512?\u24182?\u-248?\u8220?\u-28613?\u-28783?\u25110?\u8221?+\u8220?\u25110?\u-28720?\u31639?\u8221?\u21382?\u21490?\u20445?\u30041?\u19981?\u22686?\u27425?\u25968?\u-247?\u12289?\u24453?\u25209?\u-27131?\u20316?\u31572?\u29420?\u31435?\u23637?\u31034?\u-248?\u19981?\u25353? 0 \u20998?\u-29791?\u-247?\u12289?\u23458?\u-30270?\u-26472?\u26080?\u-30237?\u-28214?\u26080?\u-29756?\u-29715?\u20445?\u30041?\u8220?\u-27367?\u22240?\u24453?\u30830?\u-29788?\u8221?\u12289?\u21516?\u20998?\u25913?\u-27367?\u22240?\u25351?\u32441?\u32531?\u23384?\u32431?\u20928?\u-28211?\u31639?\u19982?\u22235?\u31867?\u22797?\u26680?\u25913?\u21028?\u-27155?\u29615?\u-244?\u20197?\u21450?\u20004?\u-28818?\u-27265?\u26399?\u25484?\u25569?\u8220?\u24453?\u-30270?\u23519?\u8221?\u-29734?\u23454?\u-28743?\u30028?\u12290?\par
+\pard\qj\sl276\slmult1\sb100\sa120\li0\f0\fs19\cf6 \u23398?\u26415?\u-29734?\u20449?\u22768?\u26126?\u-230?\u20197?\u19978? V2.2 \u19982?\u31532?\u19977?\u21608?\u21319?\u32423?\u22343?\u26159?\u22312? Embracing Imperfection\u-248?ACL 2025\u-247?\u8220?\u-29759?\u25454?\u-27366?\u23450? + \u21487?\u-30237?\u-28214?\u23450?\u24615?\u-30270?\u23519?\u8221?\u19982? Heickal & Lan\u-248?PMLR 2026\u-247?\u8220?\u21306?\u20998?\u-30270?\u27979?\u19982?\u25484?\u25569?\u25512?\u26029?\u8221?\u26082?\u26377?\u26694?\u26550?\u22522?\u30784?\u19978?\u-244?\u32467?\u21512? LearnHouse V2 \u-26890? schema.sql DDL \u25913?\u21160?\u32422?\u26463?\u19982?\u25945?\u23398?\u21407?\u21017?\u-28709?\u-30644?\u30340?\u-32278?\u20027?\u24037?\u31243?\u26550?\u26500?\u-29762?\u-29791?\u-244?\u26410?\u24341?\u20837?\u26410?\u32463?\u26680?\u23454?\u30340?\u22806?\u-28440?\u25991?\u29486?\u-244?\u32477?\u26080?\u20219?\u20309?\u20266?\u-28640?\u-29766?\u25991?\u24341?\u29992?\u12290?\par
+}

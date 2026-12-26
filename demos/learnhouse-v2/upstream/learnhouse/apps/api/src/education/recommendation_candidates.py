@@ -127,8 +127,13 @@ async def _source_types(db, profile, plan):
           AND e.id=ANY(CAST(:ids AS uuid[]))
     """, org=profile["org_id"], course=profile["course_id"], student=profile["student_id"],
         ids=list(live))
+    # Validate the original submitted question above, then compare its current formal ID.
+    # Do not rebind a previously issued assignment or rewrite an immutable source.
+    catalog = await b.course_knowledge_points(db, profile["org_id"], profile["course_id"])
+    live = {eid: catalog.resolve_id(point) for eid, point in live.items()}
     observed = {}
     for row in rows:
+        row['code'] = catalog.resolve_code(row['code'])
         observed.setdefault((row["code"], str(row["id"])), set()).add(row["kind"])
     types = {}
     for need in plan["needs"]:

@@ -66,12 +66,11 @@ async def register(db, actor, course, student, expected, request):
     records, live = await evidence_scope(db, profile)
     if any(not ids.issubset(live) for ids in records.values()):
         fail('STALE_EVIDENCE', 409)
-    points = await b.rows(db, 'SELECT DISTINCT code FROM ea.knowledge_point WHERE org_id=:org AND course_id=:course',
-                          org=actor.org_id, course=course)
+    catalog = await b.course_knowledge_points(db, actor.org_id, course)
     from recommendation_input import freeze_registration
     from research_adapter import AdapterError
     try:
-        refs = freeze_registration(store, profile, [p['code'] for p in points])
+        refs = freeze_registration(store, profile, list(catalog.canonical_code_to_id))
     except AdapterError as exc:
         fail(exc.code, 409)
     try:
@@ -363,22 +362,29 @@ async def observed_practice_points(db, profile):
     if any(not ids.issubset(live) for ids in records.values()):
         return []
     latest = await b.rows(db, """
-        SELECT DISTINCT ON (k.code) k.code,k.label,e.id AS evidence_id,e.knowledge_point_id
+        SELECT k.code,k.label,e.id AS evidence_id,e.knowledge_point_id
           FROM ea.evidence_event e JOIN ea.knowledge_point k ON k.id=e.knowledge_point_id
           JOIN ea.grade_revision g ON g.id=e.grade_revision_id
           JOIN ea.submission s ON s.id=g.submission_id
          WHERE e.org_id=:org AND e.course_id=:course AND e.student_id=:student
            AND e.source_type='effective_grade' AND e.note_permission_id IS NULL
            AND NOT EXISTS (SELECT 1 FROM ea.grade_revision n WHERE n.supersedes_id=g.id)
-         ORDER BY k.code,s.accepted_at DESC,s.id DESC""",
+         ORDER BY s.accepted_at DESC,s.id DESC,e.id""",
         org=profile['org_id'], course=profile['course_id'], student=profile['student_id'])
+    catalog = await b.course_knowledge_points(db, profile['org_id'], profile['course_id'])
     result = []
+    seen = set()
     for row in latest:
+        point = catalog.resolve_id(row['knowledge_point_id'])
+        if not point or point in seen:
+            continue
+        seen.add(point)
         key = str(row['evidence_id'])
         issue = issues.get(key)
-        if (key in live and issue and issue['concept_code'] == row['code']
-                and str(row['knowledge_point_id']) == issue['knowledge_point_id']):
-            result.append(row)
+        code = catalog.canonical_id_to_code[point]
+        if (key in live and issue and issue['concept_code'] == code
+                and point == issue['knowledge_point_id']):
+            result.append(dict(row, code=code, knowledge_point_id=point, label=catalog.canonical_labels[code]))
     return result
 
 

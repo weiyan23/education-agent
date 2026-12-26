@@ -76,6 +76,8 @@ async def resolve_exercises(db, actor, course_id, concept_ids, *, binding_id=Non
             SELECT DISTINCT ON (code) id, code, version
             FROM ea.knowledge_point
             WHERE org_id=:org AND course_id=:course AND code=ANY(CAST(:targets AS text[]))
+              AND COALESCE(definition->>'confirmed','true') <> 'false'
+              AND lower(trim(COALESCE(definition->>'status',''))) NOT IN ('candidate','unconfirmed','draft','rejected')
               AND (CAST(:point_id AS text) IS NULL OR id::text=CAST(:point_id AS text))
             ORDER BY code, version DESC
         )

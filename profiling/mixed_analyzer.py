@@ -13,7 +13,7 @@ from typing import Any, Callable, Mapping, Optional
 import json
 import re
 
-MIXED_PROMPT_VERSION = "mixed-deepseek-v2"
+MIXED_PROMPT_VERSION = "mixed-deepseek-v3"
 
 SUPPORTED_QUESTION_TYPES = (
     "single_choice",
@@ -71,7 +71,7 @@ ERROR_SUBTYPE_LABELS = {
     "output_format_error": "输出格式错误",
     "syntax_error": "语法错误",
     "misread_prompt": "审题错误",
-    "insufficient_evidence": "当前证据不足",
+    "insufficient_evidence": "错因待确认",
     "none": "无错误",
 }
 
@@ -212,6 +212,7 @@ class BehaviorStats:
     recent_draft_saves: int = 0
     review_request_count: int = 0
     grade_correction_count: int = 0
+    pending_grading_count: int = 0
     last_submitted_at: Optional[str] = None
     evidence_ids: tuple[str, ...] = ()
 
@@ -228,6 +229,34 @@ class SelfReportRecord:
     knowledge_point_id: Optional[str] = None
     submission_id: Optional[str] = None
     note_text: str = ""
+
+
+_OBJECTIVE_TYPES = frozenset(("single_choice", "multiple_choice", "boolean"))
+
+
+def _confirmed_concept_error(feedback: str) -> bool:
+    """题名、失分、复习建议和否定意见都不能单独证明概念混淆。"""
+    note = re.sub(r"\s+", "", str(feedback or ""))
+    # 表单字段用中性标签“概念核对”。教师主动写下的诊断仍要排除空值、否定和建议。
+    note = re.sub(r"概念错误[:：](?=$|[；;。]|无|否|没|不|暂|未|请|待|建议|复习|正确|正常|判断错误)", "", note)
+    if not note or re.search(
+        r"待(?:核|查|确|判|观察)|不确定|存疑|未必|不一定|难以|不足以|证据不足|无法|不能|尚未|尚不|暂不|不应|不宜"
+        r"|没(?:有)?(?:发生|出现|存在)?(?:概念|混淆|误解)|并非|不是|并不|不(?:存在|涉及|属于)|并未|并无"
+        r"|(?:未|无|没|没有|缺乏)(?:明显|足够|充分|直接|任何|明确)?(?:证据|依据|确认|核实|发现|看到|见|概念|混淆|误解)"
+        r"|可能|疑似|是否|也许|猜测|排除|避免|防止|注意区分|[?？]", note
+    ):
+        return False
+    return bool(re.search(
+        r"混淆|概念(?:理解)?(?:错误|误区|偏差)|理解(?:错误|有误|偏差|反了)|误解|没(?:有)?理解|未理解|误以为|误认为"
+        r"|(?:把|将).{1,30}(?:当成|理解成|理解为|误作|等同于|看作|搞反)|(?:认为|以为).{0,24}同时成立"
+        r"|(?:运算符|逻辑与|逻辑或|条件).{0,14}搞反", note
+    ))
+
+
+def _unconfirmed_objective(item_id, answer, feedback):
+    return ("Unknown", "insufficient_evidence", "insufficient_evidence",
+            f"第 {item_id} 题的错因待确认，请结合学生解释或教师逐题核实结果判断。",
+            f"作答 {str(answer)[:50]}，逐题评语 {str(feedback or '未填写')[:80]}")
 
 
 class MixedSubmissionAnalyzer:
@@ -277,9 +306,10 @@ class MixedSubmissionAnalyzer:
             "   - knowledge_misunderstanding（知识理解错误）：如 branch_logic_error（条件分支理解错误）、concept_misconception（基础概念理解偏差）、incomplete_key_point（简答核心要点缺失）；\n"
             "   - careless_mistake 为兼容分类枚举。仅描述可核对的错误，不得断言学生粗心或推断性格、动机。包括 boundary_omission（边界条件遗漏，如 >= 写成 >）或 misread_prompt（审题看错阈值/方向）；\n"
             "   - format_or_syntax（格式与语法错误）：核心逻辑无误，仅出现 output_format_error（输出大小写/空格/提示格式不符）或 syntax_error（分号/括号等表层语法错误）；\n"
-            "   - insufficient_evidence（当前证据不足）：若仅有扣分但缺乏具体错误特征或评语依据无法区分原因，status 必须标为 Unknown，分类标为 insufficient_evidence。\n"
+            "   - 教师仅批注判断错误、建议复习、否定或尚未确认某项错因时，不能将该错因作为诊断。不得把整卷评语套用到单道客观题。\n"
+            "   - insufficient_evidence（错因待确认/当前证据不足）：若仅有扣分但缺乏具体错误特征或评语依据无法区分原因，status 必须标为 Unknown，分类标为 insufficient_evidence；特别是单选题或判断题若仅有学生错误选项、既没有学生文字解释也没有教师评语确认具体错因，严禁断言学生混淆概念或运算符，必须标为 Unknown + insufficient_evidence（错因待确认）。\n"
             "3. status 为 Good 时，error_category 和 error_subtype 必须均为 none。\n"
-            "4. 每道小题为 allowed_concept_ids 中的每个知识点各输出一项。无法区分具体知识点时使用 Unknown；description 和 evidence_quote 必须使用简体中文，evidence_quote 须简短引用具体选错项、答错语句、代码表达式或教师评语。\n"
+            "4. 每道小题为 allowed_concept_ids 中的每个知识点各输出一项。一题涉及多个知识点时，只对有直接依据的知识点标 Bad，无法区分或缺少依据的知识点必须标为 Unknown；description 和 evidence_quote 必须使用简体中文，evidence_quote 须简短引用具体选错项、答错语句、代码表达式或教师评语。\n"
             "5. 仅输出合法 JSON 对象，不要附加任何 Markdown 解释文字。格式固定为：\n"
             '{"item_diagnostics":[{"item_id":"...","concept_id":"...","status":"Good|Bad|Unknown",'
             '"error_category":"knowledge_misunderstanding|careless_mistake|format_or_syntax|insufficient_evidence|none",'
@@ -380,6 +410,11 @@ class MixedSubmissionAnalyzer:
             status = raw["status"]
             cat = raw["error_category"]
             sub = raw["error_subtype"]
+            # 对模型返回和离线回放执行同一证据约束，防止仅凭错选更新画像。
+            if (it.question_type in _OBJECTIVE_TYPES and sub == "concept_misconception"
+                    and not _confirmed_concept_error(it.teacher_feedback)):
+                status, cat, sub, desc, quote = _unconfirmed_objective(it.item_id, it.student_answer, it.teacher_feedback)
+                raw = {**raw, "description": desc, "evidence_quote": quote}
             c_code = raw["concept_id"]
             ev_id = submission.evidence_id_for(c_code)
             eff_item_score = it.item_score if it.item_score is not None else (
@@ -436,7 +471,7 @@ class FixtureMixedProfilingClient:
         prompt = str(q.get("prompt", ""))
         conditions = (
             (r"至少(?:为)?|达到|不低于|不少于|大于等于|>=|≥", ">"),
-            (r"至多(?:为)?|不高于|不超过|小于等于|<=|≤", "<"),
+            (r"至多(?:为)?|不高于|不超过|小于等于|<=|≤|恰好(?:为|等于)?", "<"),
         )
         code = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', "", answer, flags=re.S)
         for description, op in conditions:
@@ -446,6 +481,8 @@ class FixtureMixedProfilingClient:
                     # A separate equality branch may already handle this limit.
                     continue
                 if re.search(r"(?<![<>=])" + op + r"\s*" + literal, code):
+                    return True
+                if "恰好" in description and re.search(r"(?<![<>=])>\s*" + literal, code):
                     return True
         return False
 
@@ -500,6 +537,16 @@ class FixtureMixedProfilingClient:
                 "insufficient_evidence",
                 f"在{qtype_cn}（{q.get('item_id')}）中未提供有效作答内容且无具体评语，当前证据不足以区分未掌握原因。",
                 f"作答为空；得分 {score_str}",
+            )
+
+        if qtype in _OBJECTIVE_TYPES:
+            specific = str(q.get("teacher_item_feedback") or "").strip()
+            if not _confirmed_concept_error(specific):
+                return _unconfirmed_objective(q.get("item_id"), ans, specific)
+            return (
+                "Bad", "knowledge_misunderstanding", "concept_misconception",
+                f"教师逐题反馈指出第 {q.get('item_id')} 题存在概念理解偏差（{score_str}）。",
+                f"学生选择 {ans[:50]}，得分 {score_str}，评语 {specific}",
             )
 
         # 1. 格式与语法规范错误识别
@@ -561,15 +608,6 @@ class FixtureMixedProfilingClient:
                 "incomplete_key_point",
                 f"在{qtype_cn}（{q.get('item_id')}）中回答未能完整覆盖关键执行规则或评分要点，反映概念理解存在缺失（{score_str}）。",
                 f"作答 `{ans[:50]}`；得分 {score_str}" + (f"；评语：{fb}" if fb else ""),
-            )
-
-        if qtype in ("single_choice", "multiple_choice", "boolean"):
-            return (
-                "Bad",
-                "knowledge_misunderstanding",
-                "concept_misconception",
-                f"在{qtype_cn}（{q.get('item_id')}）中选错干扰项或误判概念命题，反映对该知识点的基础概念存在理解偏差（{score_str}）。",
-                f"学生选择 `{ans[:50]}`；得分 {score_str}" + (f"；评语：{fb}" if fb else ""),
             )
 
         if qtype == "code_text":
@@ -882,7 +920,9 @@ def aggregate_five_dimensions(
     if behavior.review_request_count > 0:
         beh_parts.append(f"主动发起过 {behavior.review_request_count} 次成绩复核")
     if behavior.grade_correction_count > 0:
-        beh_parts.append(f"经历 {behavior.grade_correction_count} 次教师评分修订更新")
+        beh_parts.append(f"经历 {behavior.grade_correction_count} 次教师重批（未增加提交次数）")
+    if getattr(behavior, "pending_grading_count", 0) > 0:
+        beh_parts.append(f"另有 {behavior.pending_grading_count} 份已提交待批阅（不按 0 分计）")
 
     learning_behavior = {
         "summary_text": "，".join(beh_parts) + "。",
@@ -892,6 +932,7 @@ def aggregate_five_dimensions(
         "recent_draft_saves": behavior.recent_draft_saves,
         "review_request_count": behavior.review_request_count,
         "grade_correction_count": behavior.grade_correction_count,
+        "pending_grading_count": getattr(behavior, "pending_grading_count", 0),
         "last_submitted_at": behavior.last_submitted_at,
         "evidence_ids": list(behavior.evidence_ids) or mastery_ev_ids,
     }
@@ -1021,25 +1062,31 @@ def aggregate_five_dimensions(
 
     if len(rounds) == 1:
         long_summary = (
-            "首轮基础表现良好，尚需后续轮次观察长期稳定性。"
+            "首轮基础表现良好，尚需后续轮次观察长期稳定性（保留待观察状态）。"
             if overall_trend == "stable_good"
-            else "已完成首轮学情基线建档，待完成第 2 轮练习后生成跨轮次纵向变化轨迹。"
+            else "已完成首轮学情基线建档，待完成后续练习后对照变化（长期掌握保留待观察状态）。"
         )
+    elif len(rounds) == 2:
+        long_summary = long_summary.rstrip("。") + "；两轮记录尚不足以判断是否长期掌握，保留待观察状态。"
+
+    long_term_status = "pending_observation" if len(rounds) <= 2 else "observed"
 
     long_term_performance = {
         "summary_text": long_summary,
         "overall_trend": overall_trend,
+        "long_term_status": long_term_status,
         "rounds_analyzed": len(rounds),
         "concept_trends": concept_trends,
         "version_diff_summary": diff_text,
         "evidence_ids": mastery_ev_ids,
     }
 
-    # 6. 情绪与学习动机维度 (affect_and_motivation) —— 严禁从分数推导情绪
+    # 6. 情绪与学习动机维度 (affect_and_motivation) —— 独立维度，严禁从分数推导，也不直接改变知识掌握结论
     if not self_reports:
         affect_and_motivation = {
             "status": "unknown",
-            "summary_text": "暂无学生主动情绪与学习动机反馈；缺乏可靠自报证据时保持未知，系统绝不根据成绩高低推断情绪。",
+            "affects_mastery_judgment": False,
+            "summary_text": "暂无学生主动情绪与学习动机反馈；未填写时保持未知，不从失分推断情绪，也不因自报直接改变知识掌握结论。",
             "latest_self_report": None,
             "history_count": 0,
             "evidence_ids": [],
@@ -1052,7 +1099,8 @@ def aggregate_five_dimensions(
         note_suffix = f"，自述：“{latest_sr.note_text}”" if latest_sr.note_text else ""
         affect_and_motivation = {
             "status": "observed",
-            "summary_text": f"学生主动反馈当前状态为「{emo_cn}」，学习动机目标为「{goal_cn}」{note_suffix}。",
+            "affects_mastery_judgment": False,
+            "summary_text": f"学生主动反馈当前状态为「{emo_cn}」，学习动机目标为「{goal_cn}」{note_suffix}（独立维度展示，不直接改变知识掌握结论）。",
             "latest_self_report": {
                 "evidence_id": latest_sr.evidence_id,
                 "emotion_state": latest_sr.emotion_state,

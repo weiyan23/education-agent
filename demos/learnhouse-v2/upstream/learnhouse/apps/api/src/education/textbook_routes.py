@@ -28,25 +28,9 @@ async def access(db, actor, course):
 
 
 async def points(db, actor, course):
-    # Course-scoped aliases come from teacher-confirmed, non-archived snapshots.
-    # Knowledge points are immutable. A new textbook revision never rewrites old questions.
-    return b.clean(await b.rows(db, """
-        WITH snapshots AS (
-            SELECT DISTINCT ON (v.resource_id) v.source_manifest
-            FROM ea.resource_version v JOIN ea.resource r ON r.id=v.resource_id
-            WHERE v.org_id=:org AND v.course_id=:course AND r.archived_at IS NULL
-              AND v.source_manifest ? 'textbook_task_id'
-            ORDER BY v.resource_id, v.version DESC
-        ), names AS (
-            SELECT entry->>'knowledge_point_id' AS kp, jsonb_agg(DISTINCT alias) AS aliases
-            FROM snapshots, jsonb_array_elements(source_manifest->'confirmed') entry,
-                 jsonb_array_elements_text(entry->'aliases') alias
-            GROUP BY entry->>'knowledge_point_id'
-        )
-        SELECT p.id,p.code,p.label,coalesce(n.aliases, '[]'::jsonb) AS aliases
-        FROM ea.knowledge_point p LEFT JOIN names n ON n.kp=p.id::text
-        WHERE p.org_id=:org AND p.course_id=:course ORDER BY p.code,p.version""",
-        org=actor.org_id,course=course))
+    catalog = await b.course_knowledge_points(db, actor.org_id, course)
+    return [{key: point[key] for key in ('id', 'code', 'label', 'aliases')}
+            for point in catalog.canonical_kps]
 
 
 async def payload(request, limit=40000):

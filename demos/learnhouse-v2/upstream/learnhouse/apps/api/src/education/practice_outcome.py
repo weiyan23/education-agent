@@ -36,29 +36,36 @@ def _result(before, after, target, tested, teacher):
         return ('inconclusive', '当前评分和问题分析存在差异，暂时无法判断变化。',
                 '请核对标记的错因和该题得分。' if teacher else '请向老师确认本题的反馈。')
     if after['status'] == 'Bad' and _tag(after.get('error_subtype')) == target:
-        return ('recurring', '本次补练中再次出现了同一类问题。',
+        return ('recurring', '同类问题仍在。请对照两次作答检查出错步骤。',
                 '建议对照两次作答讲解出错步骤，再换题复测。' if teacher else '请对照老师的反馈找出出错步骤，再试一道同类题。')
     if after['status'] == 'Good' and after.get('error_subtype') in (None, 'none'):
         if not tested:
-            return ('inconclusive', '这道题答对了，但还不能确认它考查了上次出错的环节。',
+            return ('inconclusive', '这道题答对了，但补练题未明确考查上次出错的环节，暂不判断已经改善。',
                     '请安排标明相同练习重点的题目复测。' if teacher else '建议再做一道针对上次问题的专项题。')
-        return ('improved', '本次专项题答对了，未再出现上次的问题。',
+        return ('improved', '本次有改善。专项题答对了，未再出现上次的问题。',
                 '暂停本轮专项补练，后续用新情境检查能否独立完成。' if teacher else '先说说这次做对的关键步骤，再尝试把它用到新情境中。')
-    # 新错因只决定下一步练习，不能证明原问题已经解决。
+    # 更换错因只调整下一步建议，不能据此判断原问题已解决。
     goal = _GOALS.get(_tag(after.get('error_subtype')))
     if after['status'] == 'Bad' and goal:
-        return ('inconclusive', '这次扣分原因有变化，暂时无法判断原问题是否改善。',
+        return ('inconclusive', f'本次扣分原因变为{goal}，暂时无法判断原问题是否改善。',
                 f'建议围绕{goal}安排新题。' if teacher else f'请对照本题反馈，重点检查{goal}。')
     return ('inconclusive', '这次作答还不足以判断原问题是否改善。',
             '请核对本次扣分原因，必要时安排同类题复测。' if teacher else '请查看本题反馈，确认需要再练习的步骤。')
 
 
-def practice_outcomes(grades, profile, *, teacher=False):
+def practice_outcomes(grades, profile, *, teacher=False, pending_practices=None, kp_id_map=None, kp_code_map=None):
     """Rows are newest submission first. Ignore superseded or untraceable observations.
 
     The assignment freezes the target and original submission, not a permanent score.
     Regrading either side replaces its assessment without creating an extra round.
     """
+    kp_id_map = kp_id_map or {}
+    kp_code_map = kp_code_map or {}
+    def _kp(val):
+        return str(kp_id_map.get(str(val), val)) if val is not None else None
+    def _code(val):
+        return str(kp_code_map.get(str(val), val)) if val is not None else None
+
     observations = ((profile.get('research_fields') or {}).get('observations') or {}).get('items') or []
     evidence = {str(e['evidence_id']) for e in profile.get('evidence_manifest') or []}
     current = {str(g['submission_id']): g for g in grades}
@@ -81,14 +88,54 @@ def practice_outcomes(grades, profile, *, teacher=False):
         if (len(marks) != 1 or marks[0].get('score') != score or
                 marks[0].get('maximum_score', maximum) != maximum):
             continue
-        key = (sid, row['item_id'], str(row.get('knowledge_point_id')), row.get('concept_code'))
+        key = (sid, row['item_id'], _kp(row.get('knowledge_point_id')), _code(row.get('concept_code')))
         indexed[key] = row if key not in indexed else None
 
     results = []
     seen = set()
+    # 1. 先处理已提交但尚未评分的个人补练：明确说明“缺少有效评分，暂不判断已经改善”
+    for pending in (pending_practices or []):
+        practice = pending.get('personal_practice') or {}
+        kp, code = _kp(practice.get('knowledge_point_id')), _code(practice.get('concept_id'))
+        if not kp or not code or not practice.get('item_id'):
+            continue
+        origins = practice.get('origin_issues') or []
+        if not origins:
+            if (kp, None) not in seen:
+                seen.add((kp, None))
+                results.append(dict(
+                    knowledge_point_id=kp,
+                    label='进阶练习' if practice.get('strategy') == 'extension' else '补充练习',
+                    status='inconclusive',
+                    summary='补练已提交但尚未评分，不按零分计，暂不判断是否改善。',
+                    suggestion='请先完成本次补练逐题批阅。' if teacher else '等待老师批阅后再查看本次进展。',
+                ))
+            continue
+        for origin in origins:
+            target = _tag(origin.get('error_subtype'))
+            if target not in _GOALS or (kp, target) in seen:
+                continue
+            sid = str(origin.get('submission_id'))
+            earlier = current.get(sid)
+            if not earlier or (_kp(origin.get('knowledge_point_id')), _code(origin.get('concept_code'))) != (kp, code):
+                continue
+            before = indexed.get((sid, origin.get('item_id'), kp, code))
+            seen.add((kp, target))
+            result = dict(
+                knowledge_point_id=kp,
+                label=_GOALS[target],
+                status='inconclusive',
+                summary='补练已提交但尚未评分，缺少有效评分，暂不判断已经改善。',
+                suggestion='请先完成补练逐题批阅，再对照原问题判断改善情况。' if teacher else '补练等待老师批阅，暂不判断变化。',
+            )
+            if teacher and before:
+                result['before'] = _detail(before)
+            results.append(result)
+
+    # 2. 再处理已形成生效评分的个人补练
     for grade in grades:
         practice = grade.get('personal_practice') or {}
-        kp, code = practice.get('knowledge_point_id'), practice.get('concept_id')
+        kp, code = _kp(practice.get('knowledge_point_id')), _code(practice.get('concept_id'))
         if not kp or not code or not practice.get('item_id'):
             continue
         after = indexed.get((str(grade['submission_id']), practice['item_id'], kp, code))
@@ -109,10 +156,30 @@ def practice_outcomes(grades, profile, *, teacher=False):
             if target not in _GOALS or (kp, target) in seen:
                 continue
             if tags and target not in tags:
+                # 补练题明确未考查原错因（如仅标了其他错因标签），说明缺少可对照题目
+                sid = str(origin.get('submission_id'))
+                earlier = current.get(sid)
+                if not earlier or (_kp(origin.get('knowledge_point_id')), _code(origin.get('concept_code'))) != (kp, code):
+                    continue
+                before = indexed.get((sid, origin.get('item_id'), kp, code))
+                seen.add((kp, target))
+                result = dict(
+                    knowledge_point_id=kp,
+                    label=_GOALS[target],
+                    status='inconclusive',
+                    summary='补练题未考查原问题，缺少可对照的题目，暂不判断已经改善。',
+                    suggestion='请安排针对原错因的专项题复测。' if teacher else '建议再做一道针对上次问题的专项题。',
+                )
+                if teacher:
+                    if before:
+                        result['before'] = _detail(before)
+                    if after:
+                        result['after'] = _detail(after)
+                results.append(result)
                 continue
             sid = str(origin.get('submission_id'))
             earlier = current.get(sid)
-            if not earlier or (origin.get('knowledge_point_id'), origin.get('concept_code')) != (kp, code):
+            if not earlier or (_kp(origin.get('knowledge_point_id')), _code(origin.get('concept_code'))) != (kp, code):
                 continue
             before = indexed.get((sid, origin.get('item_id'), kp, code))
             if (earlier['submitted_at'] >= grade['submitted_at'] or

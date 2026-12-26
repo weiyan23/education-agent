@@ -109,7 +109,9 @@ class RecommendationProfileEventTests(unittest.IsolatedAsyncioTestCase):
         }
         writes = []
         self.business.one = AsyncMock(return_value={'id': str(uuid4())})
-        self.business.rows = AsyncMock(return_value=[{'code': 'java.condition'}])
+        self.business.course_knowledge_points = AsyncMock(return_value=SimpleNamespace(
+            canonical_code_to_id={'textbook.logic-or': str(uuid4())}
+        ))
         self.business.current_policy = AsyncMock(return_value={'maximum_task_budget': 2})
         self.business.execute = AsyncMock(side_effect=lambda db, sql, **params: writes.append((sql, params)))
         self.importer.current_profile = AsyncMock(return_value=profile)
@@ -124,7 +126,8 @@ class RecommendationProfileEventTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(writes[0][1]['key'], 'auto-profile:' + profile_id)
         refs = json.loads(writes[0][1]['refs'])
         self.assertEqual(refs['profile_version_id'], profile_id)
-        self.assertEqual(refs['allowed_concept_ids'], ['java.condition'])
+        self.business.course_knowledge_points.assert_awaited_once_with(None, 1, 10)
+        self.assertEqual(refs['allowed_concept_ids'], ['textbook.logic-or'])
 
         stale = {**event, 'aggregate_id': str(uuid4())}
         with self.assertRaisesRegex(AdapterError, 'STALE_PROFILE'):

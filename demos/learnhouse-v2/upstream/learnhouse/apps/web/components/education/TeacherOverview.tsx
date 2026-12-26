@@ -185,11 +185,11 @@ export function TeacherFocus({
         return (
           <div key={key} className="border-t border-lh-border pt-lh-stack">
             <div className="edu-inline justify-between gap-2">
-              <h3>{point} · {confirmed ? issue.error_subtype_label || '需要巩固' : '待核实'}</h3>
+              <h3>{point} · {confirmed ? issue.error_subtype_label || '需要巩固' : '错因待确认'}</h3>
               <Button onClick={() => onEvidence(issue.evidence_id)}>核对作答</Button>
             </div>
             <p className="mt-2"><strong>下一步 </strong>{confirmed && guidance[issue.error_subtype]
-              || '请先核对原题、作答和逐题评分，再决定是否安排补练。'}</p>
+              || '当前仅观察到错误结果或证据不足，请先核对原题、作答和逐题评分，再补充评语决定是否安排补练。'}</p>
           </div>
         )
       })}

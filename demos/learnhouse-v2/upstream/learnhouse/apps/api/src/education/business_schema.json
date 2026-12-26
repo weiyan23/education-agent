@@ -3771,6 +3771,75 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "pending_submissions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "submission_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "submitted_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "personal_practice": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending_grading"
+                  ]
+                }
+              },
+              "required": [
+                "submission_id",
+                "title",
+                "submitted_at",
+                "personal_practice",
+                "status"
+              ]
+            },
+            "description": "已提交但尚未形成有效评分的作答列表；待批阅作业绝不按零分计入掌握或进步判断。"
+          },
+          "knowledge_point_catalog": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "code",
+                "label",
+                "aliases"
+              ]
+            },
+            "description": "课程已确认的正式知识点目录（含改名后的最新名称与别名合并记录）。"
+          },
           "practice_outcomes": {
             "type": "array",
             "items": {

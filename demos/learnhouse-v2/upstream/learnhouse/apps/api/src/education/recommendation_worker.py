@@ -58,9 +58,8 @@ async def live_inputs(db, task):
     rules = await b.current_policy(db, actor, course)
     if task['budget_limit'] > Decimal(str(rules['maximum_task_budget'])):
         raise AdapterError('POLICY_BUDGET_EXCEEDED')
-    rows = await b.rows(db, 'SELECT DISTINCT code FROM ea.knowledge_point WHERE org_id=:org AND course_id=:course',
-                        org=actor.org_id, course=course)
-    codes = {row['code'] for row in rows}
+    catalog = await b.course_knowledge_points(db, actor.org_id, course)
+    codes = set(catalog.canonical_code_to_id)
     if not set(refs['allowed_concept_ids']) <= codes:
         raise AdapterError('CONTEXT_REVOKED')
     return actor, codes

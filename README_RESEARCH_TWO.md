@@ -118,3 +118,38 @@ PYTHONPATH=demos/learnhouse-v2/integration:. python -B -m unittest \
   - 在 WSL2 Ubuntu 中通过 `api-venv` 运行全部 20 个 V2 集成测试套件（165 项通过，21 项依赖 `pgserver` 的用例按预期跳过）；
   - 基于真实 Docker PostgreSQL 14 容器与 FastAPI HTTP 接口（零 Mock 数据库/鉴权/触发器）完成了全链路验收：4 题型混合练习发布与布置、学生两轮提交与草稿保存、教师逐题评分、五维画像与三类错误分离落库、两轮对比（`overall_trend=improving`）、教师改分重算（`grade_corrected`）、学生情绪自报接口（422 非法枚举拦截、403 教师越权拦截、200 合法提交与 `Idempotency-Key` 幂等重放、`rebuild` 刷新与 `/evidence/{id}/content` 回溯）、学生端脱敏与越权拦截、真库直读推荐冻结快照校验，以及**真实 DeepSeek API 联调直写 PostgreSQL 14 真库**（`capability_status=connected`、`profiling_mode=model`，精准分离知识理解/粗心失误/格式错误各 1 处）。
 - **前端类型检查**：在 WSL2 Ubuntu 中对 `EducationApp.tsx` 执行 `tsc --noEmit` 检查，0 编译错误。
+
+---
+
+## 第三周升级：新知识点接入、改名/别名合并与教师两轮学情对照（2026-12-22）
+
+基于 `main`（`01f4e3c`）最新基线完成第三周动态学生画像全面升级（详细交付材料见 [第三周交付说明](docs/week3-profiling-delivery.md)，参考论文与工程边界见 [参考代码与论文登记](docs/reference-code.md) 及 Word 版 [参考文献与复用说明.doc](docs/参考文献与复用说明.doc)）：
+
+1. **正式知识点接入、改名与别名合并（零 `schema.sql` 改动）**：
+   - 新增 `demos/learnhouse-v2/integration/knowledge_point_resolver.py`，复用 `ea.knowledge_point.definition` 解析已确认正式知识点、排除未经教师确认的教材候选项，并支持正式知识点改名（实时展示最新名称）与别名合并（如“或运算”合并到“逻辑或”），历史作答完整查回且按 `submission_id` 去重绝不增加作答次数。
+   - 区分教材范围与学习证据：课程新确认但学生未作答的知识点保留为 `unknown`（尚未作答）；已提交未批阅的作业通过 `pending_submissions` 单独展示为“待批阅”，绝不按 0 分计入。
+2. **错因保守归因、同分改错因重算与四类复核改判闭环**：
+   - 升级 `profiling/mixed_analyzer.py`（提示词 + 离线规则）：客观题仅有错误选项、缺少学生解释且无教师错因确认时，严格保留 `Unknown / insufficient_evidence`（**错因待确认**），不武断断言概念混淆。
+   - 升级 `profiling_runner.py` 混合轮次缓存键（绑定 `grade_revision_id` + 逐题得分/评语/正式知识点指纹），确保教师**同分仅改错因**（如 6/10 从遗漏等号改为输出格式问题）时纯净重算、彻底清除旧边界断言。
+   - 升级 `practice_outcome.py`：支持补练未评分（待批阅）、未考查原问题、10/10 改善（本次有改善）、6/10 复现（同类问题仍在）与同分改错因全部四类场景；两轮 `long_term_performance` 明确保留 `long_term_status="pending_observation"`（两轮不足以判断是否长期掌握，保留待观察状态）。
+   - 情绪与学习动机作为独立维度展示（`affects_mastery_judgment=false`），未填保持未知，不从失分推断情绪，也不因自报改变知识掌握结论。
+3. **教师端五维学情展示与自测验证**：
+   - 升级 `TeacherOverview.tsx` 与 `EducationApp.tsx`：教师从“作业与批阅 → 查看学情”直达，直观展示原问题、本次表现、下一步建议、待批阅提醒、改名/别名标识与原题/补练双作答核对。
+   - 新增 `demos/learnhouse-v2/integration/tests/test_week3_profiling_acceptance.py`（20 分制四题初测 + 甲/乙/丙三名虚拟学生全场景），并在 `demos/learnhouse-v2/deliverables/03-demo/week3-profiling-samples.json` 导出真实 DeepSeek API 脱敏输入/输出样例。
+
+### 第三周验证命令
+
+```bash
+# 根目录全量测试
+python -B -m unittest discover -s tests -p "test_*.py" -v
+
+# LearnHouse V2 第三周画像与推荐交接全套测试
+PYTHONPATH=demos/learnhouse-v2/integration:. python -B -m unittest \
+  demos/learnhouse-v2/integration/tests/test_profiling_runner.py \
+  demos/learnhouse-v2/integration/tests/test_mixed_profiling_v2.py \
+  demos/learnhouse-v2/integration/tests/test_week3_profiling_acceptance.py \
+  demos/learnhouse-v2/integration/tests/test_practice_outcome.py \
+  demos/learnhouse-v2/integration/tests/test_recommendation_input.py \
+  demos/learnhouse-v2/integration/tests/test_generation_candidate.py \
+  demos/learnhouse-v2/integration/tests/test_resource_view_contract.py -v
+```

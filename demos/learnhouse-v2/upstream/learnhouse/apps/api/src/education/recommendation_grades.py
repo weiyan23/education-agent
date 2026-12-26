@@ -60,9 +60,8 @@ async def register_grade(db, event, budget, input_store, *, allow_demo=False):
         raise AdapterError('STALE_EVIDENCE')
 
     await _check_budget(db, actor, course, budget)
-    points = await b.rows(db, """SELECT DISTINCT ON (code) code,label FROM ea.knowledge_point
-        WHERE org_id=:org AND course_id=:course ORDER BY code,version DESC""", org=org, course=course)
-    concepts = {point['code']: point['label'] for point in points}
+    catalog = await b.course_knowledge_points(db, org, course)
+    concepts = catalog.canonical_labels
     rows = await b.rows(db, """SELECT e.id,e.grade_revision_id,e.judgment_source,e.provenance,e.summary,k.code,rv.resource_id
         FROM ea.evidence_event e JOIN ea.knowledge_point k ON k.id=e.knowledge_point_id
         JOIN ea.grade_revision g ON g.id=e.grade_revision_id JOIN ea.submission s ON s.id=g.submission_id
@@ -75,7 +74,10 @@ async def register_grade(db, event, budget, input_store, *, allow_demo=False):
     evidence = []
     for row in rows:
         summary = row['summary']
-        record = dict(record_id=str(row['id']), student_id=str(student), concept_id=row['code'],
+        code = catalog.resolve_code(row['code'])
+        if not code:
+            raise AdapterError('STALE_EVIDENCE')
+        record = dict(record_id=str(row['id']), student_id=str(student), concept_id=code,
                       problem_id=str(row['resource_id']), grade_revision_id=str(row['grade_revision_id']),
                       judgment_source=row['judgment_source'], score=summary.get('score'),
                       maximum_score=summary.get('maximum_score'))
@@ -112,10 +114,9 @@ async def register_profile(db, event, budget, input_store, *, allow_demo=False):
     if any(not ids.issubset(live) for ids in records.values()):
         raise AdapterError('STALE_EVIDENCE')
     await _check_budget(db, actor, course, budget)
-    points = await b.rows(db, """SELECT DISTINCT ON (code) code FROM ea.knowledge_point
-        WHERE org_id=:org AND course_id=:course ORDER BY code,version DESC""", org=org, course=course)
+    catalog = await b.course_knowledge_points(db, org, course)
     from recommendation_input import freeze_registration
-    refs = freeze_registration(input_store, profile, [point['code'] for point in points])
+    refs = freeze_registration(input_store, profile, list(catalog.canonical_code_to_id))
     if profile['provenance'] == 'demo':
         refs['demo_grade_authorized'] = True
     return await _insert_recommendation_job(db, actor, course, profile, refs, budget, 'auto-profile:')

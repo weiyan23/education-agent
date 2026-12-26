@@ -50,7 +50,13 @@ class PracticeOutcomeFlow(unittest.IsolatedAsyncioTestCase):
         endpoint = '/submissions/' + receipt['submission_id']
         state_path = '/courses/10/students/3/learning-state'
         rec = '/courses/10/students/3/recommendations'
-        self.assertFalse((await self.request(student, state_path)).get('practice_outcomes'))
+        pending = await self.request(student, state_path)
+        outcome, = pending['practice_outcomes']
+        self.assertEqual(outcome['status'], 'inconclusive')
+        self.assertIn('尚未评分', outcome['summary'])
+        self.assertNotIn('before', outcome)
+        self.assertNotIn('after', outcome)
+        self.assertTrue(any(p['personal_practice'] for p in pending['pending_submissions']))
         targets = {key: await self.add_focus(i, key) for i, key in enumerate(
             ('boundary_omission', 'output_format_error'), 23)}
         previous = None
