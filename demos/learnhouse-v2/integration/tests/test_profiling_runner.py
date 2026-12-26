@@ -255,6 +255,25 @@ class _DummyDB:
         if "FROM ea.submission s JOIN ea.attempt a" in sql:
             row = self.submissions.get(str(p["id"]))
             return _MappingResult([row] if row else [])
+        if "FROM ea.submission s" in sql and "NOT EXISTS (SELECT 1 FROM ea.grade_revision g WHERE g.submission_id=s.id)" in sql:
+            graded_sub_ids = {str(g["submission_id"]) for g in self.grade_revisions}
+            pending = []
+            for s in self.submissions.values():
+                if (
+                    s.get("org_id", 1) == p["org"]
+                    and s["course_id"] == p["course"]
+                    and s["student_id"] == p["student"]
+                    and str(s["id"]) not in graded_sub_ids
+                ):
+                    b_info = self.bindings.get(str(s.get("binding_id")), {})
+                    pending.append({
+                        "id": s["id"],
+                        "submission_id": s["id"],
+                        "submitted_at": s.get("accepted_at") or self._next_ts(),
+                        "personal_practice": (b_info.get("rules_snapshot") or {}).get("personal_practice"),
+                        "title": b_info.get("title") or "课程作业",
+                    })
+            return _MappingResult(pending)
         if "FROM ea.submission WHERE org_id=:org" in sql:
             rows_s = list(self.submissions.values())
             return _MappingResult([{"provenance": rows_s[-1].get("provenance", "demo")}] if rows_s else [])

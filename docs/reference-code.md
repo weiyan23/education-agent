@@ -70,3 +70,9 @@
 
 - **实现位置**：`profiling/mixed_analyzer.py`、`demos/learnhouse-v2/integration/profiling_runner.py`、`demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/business.py`、`business_routes.py`、`EducationApp.tsx`。
 - **方法性质声明（无新增伪造论文引用）**：本轮新增的**混合题型逐题分析（`single_choice` / `boolean` / `short_answer` / `code_text`）**、**两层错误分类（`error_category` 三大类 + `error_subtype` 具体子类）**、**五维动态画像聚合（`knowledge_mastery` / `error_patterns` / `learning_behavior` / `short_term_state` / `long_term_performance`）**以及**基于既有 `ea.evidence_event(source_type='observation', judgment_source='self_report')` 的情绪与学习动机主动自报采集入口**，均是在 *Embracing Imperfection*（ACL 2025）既有“证据锚定 + 可解释定性观察”思路基础上，结合本项目 LearnHouse V2 数据库约束（不改 `schema.sql`）、非唯分数论教学原则与三方交接协议进行的**工程架构升级**，不宣称复现额外论文，也未引入任何未经核实的外部文献。
+
+## 第三周动态学生画像完善与新知识点接入（工程设计登记，2026-12-22）
+
+- **实现位置**：`demos/learnhouse-v2/integration/knowledge_point_resolver.py`、`profiling/mixed_analyzer.py`、`demos/learnhouse-v2/integration/profiling_runner.py`、`demos/learnhouse-v2/upstream/learnhouse/apps/api/src/education/practice_outcome.py`、`business.py`、`business_schema.json`、`TeacherOverview.tsx`、`EducationApp.tsx`。
+- **方法性质声明（零伪造论文）**：本周新增的**正式知识点规范化与别名合并/改名映射**（复用 `ea.knowledge_point.definition` JSONB，零 `schema.sql` 改动）、**教材范围与学习证据分离（未答=`unknown` / 已交未批=待批阅不计 0 分）**、**客观题仅有错误选项无解释或教师确认时保留“错因待确认”**、**同分改错因缓存指纹重算与四类复核改判闭环**以及**两轮长期掌握“待观察”诚实边界**，均为面向真实课堂与系统联调的工程鲁棒性设计，延续 *Embracing Imperfection*（证据锚定）与 *Heickal & Lan (PMLR 2026)*（区分观测与掌握推断）的既有参考边界，**未引入新的外部论文或虚构引用**。
+- **Word 版参考文献说明**：完整排版版同步导出至 [参考文献与复用说明.doc](参考文献与复用说明.doc)，便于毕业论文撰写与课程评审直接查阅。

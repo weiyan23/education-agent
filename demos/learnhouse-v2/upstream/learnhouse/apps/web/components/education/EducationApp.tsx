@@ -3339,8 +3339,11 @@ function LearningState({
   const trace = teacher ? state.data?.recommendation_trace : null
   const showTrace = trace && trace.profile_version === state.data?.version &&
     trace.evidence_ids?.length > 0 && trace.evidence_ids.every((id: string) => allowed.has(id))
+  const kpCatalog: D[] = state.data?.knowledge_point_catalog || course.knowledge_points || []
   const pointLabel = (code: string) =>
-    course.knowledge_points?.find((point: D) => point.code === code || point.id === code)?.label || code
+    kpCatalog.find((point: D) => point.code === code || point.id === code)?.label ||
+    course.knowledge_points?.find((point: D) => point.code === code || point.id === code)?.label ||
+    code
   const progress = teacher
     ? (state.data?.learning_progress || []).filter((point: D) =>
         point.rounds?.length && point.rounds.every((round: D) => allowed.has(round.evidence_id))
@@ -3483,6 +3486,38 @@ function LearningState({
             <PracticeOutcome outcomes={d.practice_outcomes} teacher={teacher}
               pointLabel={pointLabel} onEvidence={seeEvidence} />
           )}
+          {!!d.pending_submissions?.length && (
+            <Panel padded>
+              <div className="edu-inline justify-between mb-3">
+                <h2>待批阅作答（不按零分计入）</h2>
+                <StatusPill status="warning">待批阅 {d.pending_submissions.length} 份</StatusPill>
+              </div>
+              <p className="edu-small edu-muted mb-3">
+                以下作答已正式提交，教师尚未形成生效评分；在完成批阅前，不会按 0 分拉低掌握判断，也不作为已改善依据。
+              </p>
+              {d.pending_submissions.map((sub: D) => (
+                <div className="edu-list-row" key={sub.submission_id}>
+                  <div>
+                    <div className="edu-inline gap-2">
+                      <h3>{sub.title || '课程作业'}</h3>
+                      {sub.personal_practice && <StatusPill status="neutral">个人补练</StatusPill>}
+                    </div>
+                    <p className="edu-small edu-muted">提交时间：{date(sub.submitted_at)}</p>
+                  </div>
+                  {teacher ? (
+                    <Link
+                      className={buttonClass('primary', 'sm')}
+                      href={pathFor(role, `/submissions/${sub.submission_id}`)}
+                    >
+                      去批阅
+                    </Link>
+                  ) : (
+                    <StatusPill status="warning">待批阅</StatusPill>
+                  )}
+                </div>
+              ))}
+            </Panel>
+          )}
           {role === 'student' && research.data?.state !== 'not_started' && (
             <AsyncContent state={research}>
               {(status) => <ResearchRunStatus status={status} busy={researchBusy}
@@ -3501,15 +3536,26 @@ function LearningState({
             </div>
             {Object.keys(d.states || {}).length ? (
               Object.entries(d.states).map(([key, value]: [string, any]) => {
-                const kpMeta = course.knowledge_points?.find(
+                const kpMeta = kpCatalog.find(
+                  (k: D) => k.id === key || k.code === key
+                ) || course.knowledge_points?.find(
                   (k: D) => k.id === key || k.code === key
                 )
                 const kpSummary =
                   teacher && ((kpMeta && d.concept_summaries?.[kpMeta.code]) || d.concept_summaries?.[key])
+                const unattempted = value.state === 'unknown' && (!value.evidence_ids || value.evidence_ids.length === 0)
                 return (
                   <div className="edu-list-row" key={key}>
                     <div>
-                      <h3>{kpMeta?.label || value.label || (teacher ? key : '课程知识点')}</h3>
+                      <div className="edu-inline gap-2">
+                        <h3>{kpMeta?.label || value.label || (teacher ? key : '课程知识点')}</h3>
+                        {teacher && kpMeta?.aliases?.length > 0 && (
+                          <StatusPill status="neutral">已合并别名：{kpMeta.aliases.join('、')}</StatusPill>
+                        )}
+                        {unattempted && (
+                          <StatusPill status="neutral">尚未作答</StatusPill>
+                        )}
+                      </div>
                       {teacher && (
                         <p>{kpSummary?.evaluation || value.reason || value.summary || '还没有足够的作答记录。'}</p>
                       )}
@@ -3578,6 +3624,9 @@ function LearningState({
                         知识理解错误 {d.profile_dimensions.error_patterns.by_category.knowledge_misunderstanding || 0} 次 ·
                         边界与审题待复核 {d.profile_dimensions.error_patterns.by_category.careless_mistake || 0} 次 ·
                         格式与语法错误 {d.profile_dimensions.error_patterns.by_category.format_or_syntax || 0} 次
+                        {(d.profile_dimensions.error_patterns.by_category.insufficient_evidence || 0) > 0
+                          ? ` · 错因待确认 ${d.profile_dimensions.error_patterns.by_category.insufficient_evidence} 次`
+                          : ''}
                       </p>
                     )}
                   </div>
@@ -3596,7 +3645,12 @@ function LearningState({
                 </div>
                 <div className="edu-list-row">
                   <div>
-                    <h3>5. 历史变化与长期趋势</h3>
+                    <div className="edu-inline gap-2">
+                      <h3>5. 历史变化与长期表现</h3>
+                      {d.profile_dimensions.long_term_performance?.long_term_status === 'pending_observation' && (
+                        <StatusPill status="neutral">长期掌握待观察</StatusPill>
+                      )}
+                    </div>
                     <p>{d.profile_dimensions.long_term_performance?.summary_text || '暂无多轮变化记录。'}</p>
                     {d.profile_dimensions.long_term_performance?.version_diff_summary && (
                       <p className="edu-small edu-muted">
@@ -3608,8 +3662,11 @@ function LearningState({
                 {d.profile_dimensions.affect_and_motivation && (
                   <div className="edu-list-row">
                     <div>
-                      <h3>情绪与学习动机（学生主动自报）</h3>
+                      <h3>独立维度 · 情绪与学习动机（学生自愿填写）</h3>
                       <p>{d.profile_dimensions.affect_and_motivation.summary_text}</p>
+                      <p className="edu-small edu-muted">
+                        未填写保持未知，不从失分推断情绪，也不因学生自报直接改变知识掌握结论。
+                      </p>
                       {d.profile_dimensions.affect_and_motivation.latest_self_report?.note_text && (
                         <p className="edu-small edu-muted">
                           学生备注：{d.profile_dimensions.affect_and_motivation.latest_self_report.note_text}

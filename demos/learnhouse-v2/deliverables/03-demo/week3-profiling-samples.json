@@ -1,0 +1,580 @@
+{
+  "schema": "week3-profiling-live-samples-v1",
+  "generated_at": "2026-12-22",
+  "model_provider": "deepseek-chat (live API, sanitized)",
+  "test_knowledge_point_mapping": {
+    "ch5.relational_expr": "关系表达式",
+    "ch5.logical_or": "逻辑或",
+    "ch5.conditional_branch": "条件与分支"
+  },
+  "scenarios": {
+    "student_yi_round1_initial_16_of_20": {
+      "input_summary": {
+        "total_score": 16,
+        "maximum_score": 20,
+        "q4_student_code": "if (t < -20) System.out.println(\"EXTREME_COLD\"); else System.out.println(\"NORMAL\");",
+        "q4_feedback": "第 4 题程序漏掉 -20 ℃，遗漏等号（边界处理扣 4 分）"
+      },
+      "capability_status": "connected",
+      "exposed_issues": [
+        {
+          "evidence_id": "ev-yi-r1-cond",
+          "submission_id": "sub-yi-r1",
+          "binding_id": "b-init",
+          "problem_title": "第 5 章 条件与逻辑初测（20 分）",
+          "item_id": "q4",
+          "question_type": "code_text",
+          "source_difficulty": "medium",
+          "knowledge_point_id": "11111111-1111-5111-8111-111111111103",
+          "concept_code": "ch5.conditional_branch",
+          "status": "Bad",
+          "error_category": "careless_mistake",
+          "error_subtype": "boundary_omission",
+          "issue_description": "核心分支逻辑正确，但条件写成 t < -20，遗漏了 -20 ℃ 临界等号，导致恰好 -20 ℃ 被归入 NORMAL。",
+          "evidence_quote": "学生代码：if (t < -20)；教师评语：第4题程序漏掉 -20 ℃，遗漏等号（边界处理扣4分）",
+          "item_grade": {
+            "score": 6,
+            "max_score": 10,
+            "teacher_feedback": "第 4 题程序漏掉 -20 ℃，遗漏等号（边界处理扣 4 分）"
+          },
+          "effective_grade": {
+            "grade_revision_id": "gr-yi-r1-v1",
+            "score": 16,
+            "max_score": 20,
+            "revision": 1
+          },
+          "model_id": "deepseek-chat",
+          "prompt_version": "mixed-deepseek-v2"
+        }
+      ],
+      "profile_dimensions": {
+        "knowledge_mastery": {
+          "summary_text": "条件与分支、逻辑或、关系表达式仍需巩固；其余已考察部分按分题证据持续追踪。",
+          "mastery_tier": "needs_consolidation",
+          "concepts": {
+            "ch5.conditional_branch": {
+              "knowledge_point_id": "11111111-1111-5111-8111-111111111103",
+              "label": "条件与分支",
+              "state": "conflict",
+              "mastery_tier": "needs_consolidation",
+              "counts": {
+                "Good": 1,
+                "Bad": 1,
+                "Unknown": 0
+              },
+              "by_question_type": {
+                "short_answer": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                },
+                "code_text": {
+                  "Good": 0,
+                  "Bad": 1,
+                  "Unknown": 0
+                }
+              },
+              "by_difficulty": {
+                "medium": {
+                  "Good": 1,
+                  "Bad": 1,
+                  "Unknown": 0
+                }
+              },
+              "evaluation": "【条件与分支】具备一定基础（正确 1 次），但仍需巩固（问题 1 次），集中于：边界条件遗漏。",
+              "evidence_ids": [
+                "ev-yi-r1-cond"
+              ]
+            },
+            "ch5.logical_or": {
+              "knowledge_point_id": "11111111-1111-5111-8111-111111111102",
+              "label": "逻辑或",
+              "state": "good",
+              "mastery_tier": "needs_consolidation",
+              "counts": {
+                "Good": 1,
+                "Bad": 0,
+                "Unknown": 0
+              },
+              "by_question_type": {
+                "boolean": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                }
+              },
+              "by_difficulty": {
+                "basic": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                }
+              },
+              "evaluation": "【逻辑或】已完成 1 次有效正确观察，当前表现良好，建议补充更多题型验证稳定性。",
+              "evidence_ids": [
+                "ev-yi-r1-or"
+              ]
+            },
+            "ch5.relational_expr": {
+              "knowledge_point_id": "11111111-1111-5111-8111-111111111101",
+              "label": "关系表达式",
+              "state": "good",
+              "mastery_tier": "needs_consolidation",
+              "counts": {
+                "Good": 1,
+                "Bad": 0,
+                "Unknown": 0
+              },
+              "by_question_type": {
+                "single_choice": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                }
+              },
+              "by_difficulty": {
+                "basic": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                }
+              },
+              "evaluation": "【关系表达式】已完成 1 次有效正确观察，当前表现良好，建议补充更多题型验证稳定性。",
+              "evidence_ids": [
+                "ev-yi-r1-rel"
+              ]
+            }
+          },
+          "evidence_ids": [
+            "ev-yi-r1-cond",
+            "ev-yi-r1-or",
+            "ev-yi-r1-rel"
+          ]
+        },
+        "error_patterns": {
+          "summary_text": "累计识别出 边界与审题待复核 1 次；最突出的具体错误特征为「边界条件遗漏」（1 次）。",
+          "by_category": {
+            "knowledge_misunderstanding": 0,
+            "careless_mistake": 1,
+            "format_or_syntax": 0,
+            "insufficient_evidence": 0
+          },
+          "dominant_subtypes": [
+            {
+              "error_subtype": "boundary_omission",
+              "error_subtype_label": "边界条件遗漏",
+              "error_category": "careless_mistake",
+              "error_category_label": "边界与审题待复核",
+              "count": 1,
+              "concept_codes": [
+                "ch5.conditional_branch"
+              ],
+              "question_types": [
+                "code_text"
+              ],
+              "evidence_ids": [
+                "ev-yi-r1-cond"
+              ]
+            }
+          ],
+          "evidence_ids": [
+            "ev-yi-r1-cond"
+          ]
+        },
+        "learning_behavior": {
+          "summary_text": "累计完成 1 次有效作业提交，最近有多次保存记录（累计保存草稿 2 次，最近一次修改 2 次）。",
+          "submission_count": 1,
+          "resubmission_or_correction_count": 0,
+          "total_draft_saves": 2,
+          "recent_draft_saves": 2,
+          "review_request_count": 0,
+          "grade_correction_count": 0,
+          "pending_grading_count": 0,
+          "last_submitted_at": "2026-12-22T10:00:00+00:00",
+          "evidence_ids": [
+            "ev-yi-r1-rel",
+            "ev-yi-r1-or",
+            "ev-yi-r1-cond"
+          ]
+        },
+        "short_term_state": {
+          "summary_text": "最近一次作业《第 5 章 条件与逻辑初测（20 分）》（16/20）答对 3 题次，暴露 1 处问题（主要为：边界条件遗漏）。",
+          "latest_assignment_title": "第 5 章 条件与逻辑初测（20 分）",
+          "latest_score": 16,
+          "latest_max_score": 20,
+          "recent_submission_ids": [
+            "sub-yi-r1"
+          ],
+          "recent_focus_concepts": [
+            "ch5.conditional_branch"
+          ],
+          "recent_error_subtypes": [
+            "boundary_omission"
+          ],
+          "evidence_ids": [
+            "ev-yi-r1-rel",
+            "ev-yi-r1-or",
+            "ev-yi-r1-cond"
+          ]
+        },
+        "long_term_performance": {
+          "summary_text": "已完成首轮学情基线建档，待完成后续练习后对照变化（长期掌握保留待观察状态）。",
+          "overall_trend": "first_round",
+          "long_term_status": "pending_observation",
+          "rounds_analyzed": 1,
+          "concept_trends": {
+            "ch5.conditional_branch": "first_round",
+            "ch5.logical_or": "first_round",
+            "ch5.relational_expr": "first_round"
+          },
+          "version_diff_summary": "首轮作业建档：建立 3 个知识点基线（正向 3 处、问题 1 处）。",
+          "evidence_ids": [
+            "ev-yi-r1-cond",
+            "ev-yi-r1-or",
+            "ev-yi-r1-rel"
+          ]
+        },
+        "affect_and_motivation": {
+          "status": "unknown",
+          "affects_mastery_judgment": false,
+          "summary_text": "暂无学生主动情绪与学习动机反馈；未填写时保持未知，不从失分推断情绪，也不因自报直接改变知识掌握结论。",
+          "latest_self_report": null,
+          "history_count": 0,
+          "evidence_ids": []
+        }
+      }
+    },
+    "student_yi_round2_same_score_regraded_to_output_format": {
+      "input_summary": {
+        "total_score": 6,
+        "maximum_score": 10,
+        "f1_student_code": "if (w <= 10) System.out.println(\"FEE_15 \"); else System.out.println(\"FEE_30\");",
+        "f1_feedback": "边界处理正确，扣分仅因输出格式多了一个尾随空格，不能判为漏等号"
+      },
+      "capability_status": "connected",
+      "exposed_issues": [
+        {
+          "evidence_id": "ev-yi-r1-cond",
+          "submission_id": "sub-yi-r1",
+          "binding_id": "b-init",
+          "problem_title": "第 5 章 条件与逻辑初测（20 分）",
+          "item_id": "q4",
+          "question_type": "code_text",
+          "source_difficulty": "medium",
+          "knowledge_point_id": "11111111-1111-5111-8111-111111111103",
+          "concept_code": "ch5.conditional_branch",
+          "status": "Bad",
+          "error_category": "careless_mistake",
+          "error_subtype": "boundary_omission",
+          "issue_description": "核心分支逻辑正确，但条件写成 t < -20，遗漏了 -20 ℃ 临界等号，导致恰好 -20 ℃ 被归入 NORMAL。",
+          "evidence_quote": "学生代码：if (t < -20)；教师评语：第4题程序漏掉 -20 ℃，遗漏等号（边界处理扣4分）",
+          "item_grade": {
+            "score": 6,
+            "max_score": 10,
+            "teacher_feedback": "第 4 题程序漏掉 -20 ℃，遗漏等号（边界处理扣 4 分）"
+          },
+          "effective_grade": {
+            "grade_revision_id": "gr-yi-r1-v1",
+            "score": 16,
+            "max_score": 20,
+            "revision": 1
+          },
+          "model_id": "deepseek-chat",
+          "prompt_version": "mixed-deepseek-v2"
+        },
+        {
+          "evidence_id": "ev-yi-r2-cond",
+          "submission_id": "sub-yi-r2",
+          "binding_id": "b-follow-yi",
+          "problem_title": "按重量分段计费专项补练",
+          "item_id": "f1",
+          "question_type": "code_text",
+          "source_difficulty": "medium",
+          "knowledge_point_id": "11111111-1111-5111-8111-111111111103",
+          "concept_code": "ch5.conditional_branch",
+          "status": "Bad",
+          "error_category": "format_or_syntax",
+          "error_subtype": "output_format_error",
+          "issue_description": "条件分支逻辑与边界条件均正确，仅输出字符串末尾多一个空格，属于输出格式错误。",
+          "evidence_quote": "教师评语：\"边界处理正确，扣分仅因输出格式多了一个尾随空格\"；代码：\"FEE_15 \"",
+          "item_grade": {
+            "score": 6,
+            "max_score": 10,
+            "teacher_feedback": "边界处理正确，扣分仅因输出格式多了一个尾随空格，不能判为漏等号"
+          },
+          "effective_grade": {
+            "grade_revision_id": "gr-yi-r2-v2-format",
+            "score": 6,
+            "max_score": 10,
+            "revision": 2
+          },
+          "model_id": "deepseek-chat",
+          "prompt_version": "mixed-deepseek-v2"
+        }
+      ],
+      "profile_dimensions": {
+        "knowledge_mastery": {
+          "summary_text": "条件与分支、逻辑或、关系表达式仍需巩固；其余已考察部分按分题证据持续追踪。",
+          "mastery_tier": "needs_consolidation",
+          "concepts": {
+            "ch5.conditional_branch": {
+              "knowledge_point_id": "11111111-1111-5111-8111-111111111103",
+              "label": "条件与分支",
+              "state": "conflict",
+              "mastery_tier": "needs_consolidation",
+              "counts": {
+                "Good": 1,
+                "Bad": 2,
+                "Unknown": 0
+              },
+              "by_question_type": {
+                "short_answer": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                },
+                "code_text": {
+                  "Good": 0,
+                  "Bad": 2,
+                  "Unknown": 0
+                }
+              },
+              "by_difficulty": {
+                "medium": {
+                  "Good": 1,
+                  "Bad": 2,
+                  "Unknown": 0
+                }
+              },
+              "evaluation": "【条件与分支】具备一定基础（正确 1 次），但仍需巩固（问题 2 次），集中于：输出格式错误、边界条件遗漏。",
+              "evidence_ids": [
+                "ev-yi-r1-cond",
+                "ev-yi-r2-cond"
+              ]
+            },
+            "ch5.logical_or": {
+              "knowledge_point_id": "11111111-1111-5111-8111-111111111102",
+              "label": "逻辑或",
+              "state": "good",
+              "mastery_tier": "needs_consolidation",
+              "counts": {
+                "Good": 1,
+                "Bad": 0,
+                "Unknown": 0
+              },
+              "by_question_type": {
+                "boolean": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                }
+              },
+              "by_difficulty": {
+                "basic": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                }
+              },
+              "evaluation": "【逻辑或】已完成 1 次有效正确观察，当前表现良好，建议补充更多题型验证稳定性。",
+              "evidence_ids": [
+                "ev-yi-r1-or"
+              ]
+            },
+            "ch5.relational_expr": {
+              "knowledge_point_id": "11111111-1111-5111-8111-111111111101",
+              "label": "关系表达式",
+              "state": "good",
+              "mastery_tier": "needs_consolidation",
+              "counts": {
+                "Good": 1,
+                "Bad": 0,
+                "Unknown": 0
+              },
+              "by_question_type": {
+                "single_choice": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                }
+              },
+              "by_difficulty": {
+                "basic": {
+                  "Good": 1,
+                  "Bad": 0,
+                  "Unknown": 0
+                }
+              },
+              "evaluation": "【关系表达式】已完成 1 次有效正确观察，当前表现良好，建议补充更多题型验证稳定性。",
+              "evidence_ids": [
+                "ev-yi-r1-rel"
+              ]
+            }
+          },
+          "evidence_ids": [
+            "ev-yi-r1-cond",
+            "ev-yi-r2-cond",
+            "ev-yi-r1-or",
+            "ev-yi-r1-rel"
+          ]
+        },
+        "error_patterns": {
+          "summary_text": "累计识别出 边界与审题待复核 1 次、格式与语法错误 1 次；最突出的具体错误特征为「边界条件遗漏」（1 次）。",
+          "by_category": {
+            "knowledge_misunderstanding": 0,
+            "careless_mistake": 1,
+            "format_or_syntax": 1,
+            "insufficient_evidence": 0
+          },
+          "dominant_subtypes": [
+            {
+              "error_subtype": "boundary_omission",
+              "error_subtype_label": "边界条件遗漏",
+              "error_category": "careless_mistake",
+              "error_category_label": "边界与审题待复核",
+              "count": 1,
+              "concept_codes": [
+                "ch5.conditional_branch"
+              ],
+              "question_types": [
+                "code_text"
+              ],
+              "evidence_ids": [
+                "ev-yi-r1-cond"
+              ]
+            },
+            {
+              "error_subtype": "output_format_error",
+              "error_subtype_label": "输出格式错误",
+              "error_category": "format_or_syntax",
+              "error_category_label": "格式与语法错误",
+              "count": 1,
+              "concept_codes": [
+                "ch5.conditional_branch"
+              ],
+              "question_types": [
+                "code_text"
+              ],
+              "evidence_ids": [
+                "ev-yi-r2-cond"
+              ]
+            }
+          ],
+          "evidence_ids": [
+            "ev-yi-r1-cond",
+            "ev-yi-r2-cond"
+          ]
+        },
+        "learning_behavior": {
+          "summary_text": "累计完成 2 次有效作业提交，累计保存草稿 3 次，包含 1 次重交或后续巩固练习，经历 1 次教师重批（未增加提交次数）。",
+          "submission_count": 2,
+          "resubmission_or_correction_count": 1,
+          "total_draft_saves": 3,
+          "recent_draft_saves": 1,
+          "review_request_count": 0,
+          "grade_correction_count": 1,
+          "pending_grading_count": 0,
+          "last_submitted_at": "2026-12-22T11:00:00+00:00",
+          "evidence_ids": [
+            "ev-yi-r1-rel",
+            "ev-yi-r1-or",
+            "ev-yi-r1-cond",
+            "ev-yi-r2-cond"
+          ]
+        },
+        "short_term_state": {
+          "summary_text": "最近一次作业《按重量分段计费专项补练》（6/10）答对 0 题次，暴露 1 处问题（主要为：输出格式错误）。",
+          "latest_assignment_title": "按重量分段计费专项补练",
+          "latest_score": 6,
+          "latest_max_score": 10,
+          "recent_submission_ids": [
+            "sub-yi-r1",
+            "sub-yi-r2"
+          ],
+          "recent_focus_concepts": [
+            "ch5.conditional_branch"
+          ],
+          "recent_error_subtypes": [
+            "output_format_error"
+          ],
+          "evidence_ids": [
+            "ev-yi-r2-cond"
+          ]
+        },
+        "long_term_performance": {
+          "summary_text": "跨 2 轮观察整体呈明显改善趋势，已克服早期的边界条件遗漏，当前仅余输出格式错误待巩固；两轮记录尚不足以判断是否长期掌握，保留待观察状态。",
+          "overall_trend": "improving",
+          "long_term_status": "pending_observation",
+          "rounds_analyzed": 2,
+          "concept_trends": {
+            "ch5.conditional_branch": "persistent_error",
+            "ch5.logical_or": "insufficient_evidence",
+            "ch5.relational_expr": "insufficient_evidence"
+          },
+          "version_diff_summary": "对比上一轮《第 5 章 条件与逻辑初测（20 分）》（16/20，问题 1 处） → 本轮《按重量分段计费专项补练》（6/10，问题 1 处）；已修复：边界条件遗漏；新暴露：输出格式错误。",
+          "evidence_ids": [
+            "ev-yi-r1-cond",
+            "ev-yi-r2-cond",
+            "ev-yi-r1-or",
+            "ev-yi-r1-rel"
+          ]
+        },
+        "affect_and_motivation": {
+          "status": "unknown",
+          "affects_mastery_judgment": false,
+          "summary_text": "暂无学生主动情绪与学习动机反馈；未填写时保持未知，不从失分推断情绪，也不因自报直接改变知识掌握结论。",
+          "latest_self_report": null,
+          "history_count": 0,
+          "evidence_ids": []
+        }
+      }
+    },
+    "objective_wrong_option_without_explanation_or_teacher_confirmation": {
+      "input_summary": {
+        "item_id": "u1",
+        "question_type": "boolean",
+        "student_answer": false,
+        "item_score": 0,
+        "teacher_feedback": ""
+      },
+      "capability_status": "connected",
+      "observations": [
+        {
+          "evidence_id": "ev-unc-or",
+          "submission_id": "sub-unc-1",
+          "grade_revision_id": "gr-unc-1",
+          "binding_id": "b-unc",
+          "problem_title": "仅客观选项无评语测验",
+          "resource_purpose": "practice",
+          "item_id": "u1",
+          "question_type": "boolean",
+          "source_difficulty": "basic",
+          "knowledge_point_id": "11111111-1111-5111-8111-111111111102",
+          "concept_id": "ch5.logical_or",
+          "concept_code": "ch5.logical_or",
+          "status": "Unknown",
+          "error_category": "insufficient_evidence",
+          "error_subtype": "insufficient_evidence",
+          "description": "该题为判断题，学生答错且无文字解释，教师评语也为空，仅能确认选项错误，无法确定其具体错因。",
+          "evidence_quote": "学生答案：“false（判断为错误）”；item_score=0；teacher_item_feedback为空",
+          "item_grade": {
+            "score": 0,
+            "max_score": 4,
+            "teacher_feedback": ""
+          },
+          "effective_grade": {
+            "grade_revision_id": "gr-unc-1",
+            "score": 0,
+            "max_score": 4,
+            "revision": 1
+          },
+          "observed_at": "2026-12-22T12:00:00+00:00",
+          "kind": "model_inference",
+          "model_id": "deepseek-chat",
+          "prompt_version": "mixed-deepseek-v2"
+        }
+      ],
+      "exposed_issues": []
+    }
+  }
+}

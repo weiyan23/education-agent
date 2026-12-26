@@ -4,9 +4,11 @@ Only deterministic rules run here. No model requests or student code execution.
 Every query binds values; table names below are literals controlled by this module.
 """
 from __future__ import annotations
+import copy
 import hashlib
 import json
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -607,10 +609,27 @@ async def learning_state(db,actor,course_id,student_id):
         WHERE g.org_id=:org AND g.course_id=:course AND g.student_id=:student
           AND NOT EXISTS (SELECT 1 FROM ea.grade_revision next WHERE next.supersedes_id=g.id)
         ORDER BY s.accepted_at DESC,s.id DESC""",org=actor.org_id,course=course_id,student=student_id)
+    pending_raw = await rows(db,"""SELECT s.id AS submission_id, s.accepted_at AS submitted_at,
+            ab.rules_snapshot->'personal_practice' AS personal_practice,
+            COALESCE(NULLIF(trim(a.title),''), v.content->>'title', '课程作业') AS title
+        FROM ea.submission s
+        JOIN ea.attempt t ON t.id=s.attempt_id
+        JOIN ea.assignment_binding ab ON ab.id=t.binding_id
+        JOIN public.assignment a ON a.id=ab.assignment_id
+        JOIN ea.resource_version v ON v.id=t.resource_version_id
+        WHERE s.org_id=:org AND s.course_id=:course AND s.student_id=:student
+          AND NOT EXISTS (SELECT 1 FROM ea.grade_revision g WHERE g.submission_id=s.id)
+        ORDER BY s.accepted_at DESC,s.id DESC""",org=actor.org_id,course=course_id,student=student_id)
+    kp_rows_all = await rows(db,'SELECT id,code,version,label,definition FROM ea.knowledge_point WHERE course_id=:course AND org_id=:org ORDER BY code,version',course=course_id,org=actor.org_id)
+    integ_dir = str(_integration_dir())
+    if integ_dir not in sys.path:
+        sys.path.append(integ_dir)
+    from knowledge_point_resolver import normalize_states_with_resolved_kps, resolve_course_knowledge_points
+    resolved_kps = resolve_course_knowledge_points(kp_rows_all)
     states = p['states'] if p else {}
     can_read = actor.role == 'teacher' and access == 'allowed'
     fields = (p.get('research_fields') or {}) if p else {}
-    dims_raw = dict((fields.get('profile_dimensions') or {}).get('items', {})) if isinstance(fields.get('profile_dimensions'), dict) else {}
+    dims_raw = copy.deepcopy((fields.get('profile_dimensions') or {}).get('items', {})) if isinstance(fields.get('profile_dimensions'), dict) else {}
     mode = fields.get('profiling_mode', {}).get('mode', 'statistics')
     progress = []
     trace = None
@@ -627,13 +646,73 @@ async def learning_state(db,actor,course_id,student_id):
         elif mode in ('fixture', 'model'):
             from src.education.recommendation_import import teacher_trace
             trace = await teacher_trace(db, actor, p, {str(e['id']) for e in evidence})
+    if can_read and p and resolved_kps.canonical_kps:
+        # 动态规范化：支持正式知识点改名、别名合并历史保留，并将未作答新知识点保留为 unknown
+        states = normalize_states_with_resolved_kps(states, resolved_kps, include_unattempted=True)
+        if dims_raw and isinstance(dims_raw.get('knowledge_mastery'), dict):
+            km_concepts = dict(dims_raw['knowledge_mastery'].get('concepts') or {})
+            remapped_km = {}
+            for raw_code, info in km_concepts.items():
+                if not isinstance(info, dict):
+                    continue
+                c_code = resolved_kps.resolve_code(raw_code) or raw_code
+                c_id = resolved_kps.canonical_code_to_id.get(c_code) or info.get('knowledge_point_id')
+                c_label = resolved_kps.canonical_labels.get(c_code) or info.get('label') or c_code
+                if c_code not in remapped_km:
+                    remapped_km[c_code] = {**info, 'knowledge_point_id': c_id, 'label': c_label}
+                else:
+                    prev_c = remapped_km[c_code]
+                    merged_counts = dict(prev_c.get('counts') or {})
+                    for k_cnt, v_cnt in (info.get('counts') or {}).items():
+                        merged_counts[k_cnt] = int(merged_counts.get(k_cnt, 0)) + int(v_cnt)
+                    prev_c['counts'] = merged_counts
+                    prev_c['evidence_ids'] = list(dict.fromkeys(list(prev_c.get('evidence_ids') or []) + list(info.get('evidence_ids') or [])))
+            for kp_meta in resolved_kps.canonical_kps:
+                if kp_meta['code'] not in remapped_km:
+                    remapped_km[kp_meta['code']] = {
+                        'knowledge_point_id': kp_meta['id'],
+                        'label': kp_meta['label'],
+                        'state': 'unknown',
+                        'mastery_tier': 'unknown',
+                        'counts': {'Good': 0, 'Bad': 0, 'Unknown': 0},
+                        'evaluation': '课程已确认知识点，学生尚未作答，掌握情况保留为未知。',
+                        'evidence_ids': [],
+                    }
+            dims_raw['knowledge_mastery']['concepts'] = remapped_km
+        if dims_raw and isinstance(dims_raw.get('learning_behavior'), dict) and pending_raw:
+            lb = dims_raw['learning_behavior']
+            lb['pending_grading_count'] = len(pending_raw)
+            if '待批阅' not in str(lb.get('summary_text') or ''):
+                lb['summary_text'] = str(lb.get('summary_text') or '').rstrip('。') + f"，另有 {len(pending_raw)} 份已提交待批阅（不按 0 分计）。"
     if not can_read:
+        if p and resolved_kps.canonical_kps:
+            states = normalize_states_with_resolved_kps(states, resolved_kps, include_unattempted=False)
         states = {key: {'state': point.get('state', 'unknown'), 'evidence_ids': [],
                         'reason': '根据本课程的学习记录更新。'} for key, point in states.items()}
+    pending_practices = [row for row in pending_raw if row.get('personal_practice')]
     outcomes = []
-    if p and (can_read or actor.role == 'student') and any(g.get('personal_practice') for g in stats):
+    if p and (can_read or actor.role == 'student') and (any(g.get('personal_practice') for g in stats) or pending_practices):
         from src.education.practice_outcome import practice_outcomes
-        outcomes = practice_outcomes(stats, p, teacher=can_read)
+        outcomes = practice_outcomes(
+            stats, p, teacher=can_read,
+            pending_practices=pending_practices,
+            kp_id_map=resolved_kps.id_to_canonical_id,
+            kp_code_map=resolved_kps.code_to_canonical_code,
+        )
+    pending_views = [
+        {
+            'submission_id': str(row['submission_id']),
+            'title': str(row.get('title') or '课程作业'),
+            'submitted_at': row['submitted_at'],
+            'personal_practice': bool(row.get('personal_practice')),
+            'status': 'pending_grading',
+        }
+        for row in pending_raw
+    ] if (can_read or actor.role == 'student') else []
+    kp_catalog_view = [
+        {'id': kp['id'], 'code': kp['code'], 'label': kp['label'], 'aliases': kp['aliases']}
+        for kp in resolved_kps.canonical_kps
+    ] if (can_read or actor.role == 'student') else []
     student_overview = {}
     if actor.role == 'student' and dims_raw:
         aff_node = dims_raw.get('affect_and_motivation') or {}
@@ -660,6 +739,8 @@ async def learning_state(db,actor,course_id,student_id):
         'capability_status':p['capability_status'] if p else 'not_connected',
         'runtime_capability_status':'verified' if mode in ('fixture','model') else 'unconfigured',
         'profiling_mode':mode, 'learning_progress':progress, 'practice_outcomes':outcomes,
+        **({'pending_submissions': pending_views} if pending_views else {}),
+        **({'knowledge_point_catalog': kp_catalog_view} if kp_catalog_view else {}),
         **({'recommendation_trace': trace} if trace else {}),
         'exposed_issues':fields.get('exposed_issues',{}).get('items',[]) if can_read else [],
         'concept_summaries':fields.get('concept_summaries',{}).get('items',{}) if can_read else {},
@@ -811,11 +892,13 @@ async def project_grade(db,actor,submission,grade):
             run_mixed_online_profiling,
         )
         from profiling.mixed_analyzer import BehaviorStats, SelfReportRecord
+        from knowledge_point_resolver import resolve_course_knowledge_points
 
-        kp_rows = await rows(db,'SELECT id,code,label FROM ea.knowledge_point WHERE course_id=:course AND org_id=:org',course=course,org=org)
-        kp_uuid_to_code = {str(r['id']): r['code'] for r in kp_rows}
-        code_to_uuid = {r['code']: str(r['id']) for r in kp_rows}
-        code_to_label = {r['code']: str(r.get('label') or r['code']) for r in kp_rows}
+        kp_rows = await rows(db,'SELECT id,code,version,label,definition FROM ea.knowledge_point WHERE course_id=:course AND org_id=:org ORDER BY code,version',course=course,org=org)
+        resolved = resolve_course_knowledge_points(kp_rows)
+        kp_uuid_to_code = resolved.raw_id_to_canonical_code
+        code_to_uuid = resolved.canonical_code_to_id
+        code_to_label = resolved.canonical_labels
 
         ev_rows_by_sub = {}
         sub_order = []
@@ -837,7 +920,7 @@ async def project_grade(db,actor,submission,grade):
             ev_by_code = {}
             for item_ev in sub_ev_list:
                 c_code = kp_uuid_to_code.get(str(item_ev['knowledge_point_id']))
-                if c_code:
+                if c_code and c_code not in ev_by_code:
                     ev_by_code[c_code] = str(item_ev['id'])
             if int(first_ev.get('revision') or 1) > 1:
                 grade_corr_count += 1
@@ -879,6 +962,7 @@ async def project_grade(db,actor,submission,grade):
                     grade_revision_row=g_row,
                     evaluation_row=eval_row,
                     kp_uuid_to_code=kp_uuid_to_code,
+                    kp_id_to_canonical_id=resolved.id_to_canonical_id,
                     rubric_criteria=(rub_row.get('criteria') if isinstance(rub_row, dict) else None),
                     attempt_row=att_row,
                     problem_title=title_str,
@@ -890,6 +974,7 @@ async def project_grade(db,actor,submission,grade):
         mixed_evidences = [row for row in mixed_evidences if row.provenance == submission['provenance']][-5:]
         if mixed_evidences and any(row.submission_id == str(submission['id']) for row in mixed_evidences):
             rev_reqs = await rows(db,'SELECT id FROM ea.review_request WHERE org_id=:org AND course_id=:course AND student_id=:student',org=org,course=course,student=student)
+            pending_grade_subs = await rows(db,'SELECT s.id FROM ea.submission s WHERE s.org_id=:org AND s.course_id=:course AND s.student_id=:student AND NOT EXISTS (SELECT 1 FROM ea.grade_revision g WHERE g.submission_id=s.id)',org=org,course=course,student=student)
             used_codes = {code for item in mixed_evidences for q_it in item.items for code in q_it.concept_codes}
             scoped_code_to_uuid = {c: code_to_uuid[c] for c in used_codes if c in code_to_uuid}
             scoped_labels = {c: code_to_label.get(c, c) for c in scoped_code_to_uuid}
@@ -917,6 +1002,7 @@ async def project_grade(db,actor,submission,grade):
                 recent_draft_saves=recent_draft_saves,
                 review_request_count=len(rev_reqs),
                 grade_correction_count=grade_corr_count,
+                pending_grading_count=len(pending_grade_subs),
                 last_submitted_at=mixed_evidences[-1].observed_at,
                 evidence_ids=tuple(str(e['id']) for e in ev),
             )
@@ -946,7 +1032,8 @@ async def project_grade(db,actor,submission,grade):
                 store.mkdir(mode=0o700, parents=True, exist_ok=True)
                 handoff, fields = freeze_online_projection(
                     research_proj, ev, scoped_code_to_uuid, store=store, course_id=course, student_id=student,
-                    version_id=profile, previous=previous, provenance=submission['provenance'])
+                    version_id=profile, previous=previous, provenance=submission['provenance'],
+                    kp_id_to_canonical_id=resolved.id_to_canonical_id)
             except (OSError, ValueError, KeyError, RuntimeError) as exc:
                 import logging
                 logging.getLogger(__name__).warning("Projection unavailable (%s)", type(exc).__name__)

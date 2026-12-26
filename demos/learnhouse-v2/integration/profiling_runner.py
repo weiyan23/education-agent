@@ -784,7 +784,7 @@ def run_real_profiling(
 
 
 def freeze_online_projection(projection, events, code_to_uuid, *, store, course_id, student_id,
-                             version_id, previous, provenance):
+                             version_id, previous, provenance, kp_id_to_canonical_id=None):
     """Bind every observation to the effective grade for this submission AND concept."""
     from profiling.adapter import export_profile_for_recommendation
     from profiling_bridge import prepare_research_profile_handoff
@@ -803,7 +803,13 @@ def freeze_online_projection(projection, events, code_to_uuid, *, store, course_
     exported = export_profile_for_recommendation(source, str(student_id), str(course_id))
     if not exported.get("is_eligible_for_recommendation") or not exported.get("observations"):
         raise ProfilingRunnerError("INCOMPLETE_OBSERVATIONS")
-    by_point = {(str(e["submission_id"]), str(e["knowledge_point_id"])): str(e["id"]) for e in events}
+    kp_map = kp_id_to_canonical_id or {}
+    by_point = {}
+    for e in events:
+        raw_kp = str(e["knowledge_point_id"])
+        canon_kp = str(kp_map.get(raw_kp, raw_kp))
+        by_point.setdefault((str(e["submission_id"]), canon_kp), str(e["id"]))
+        by_point.setdefault((str(e["submission_id"]), raw_kp), str(e["id"]))
     submissions = {row["record_id"]: row["problem_id"] for row in exported["evidence"]}
     bindings, states = {}, {}
     for obs in exported["observations"]:
@@ -883,6 +889,7 @@ def build_mixed_v2_evidence(
     grade_revision_row: Mapping[str, Any],
     evaluation_row: Mapping[str, Any],
     kp_uuid_to_code: Mapping[str, str],
+    kp_id_to_canonical_id: Optional[Mapping[str, str]] = None,
     rubric_criteria: Optional[list[Mapping[str, Any]]] = None,
     attempt_row: Optional[Mapping[str, Any]] = None,
     problem_title: str = "",
@@ -976,9 +983,10 @@ def build_mixed_v2_evidence(
         c_uuids: list[str] = []
         for k_uuid in raw_kps:
             code = kp_uuid_to_code.get(k_uuid)
+            canonical_uuid = str((kp_id_to_canonical_id or {}).get(k_uuid, k_uuid))
             if code and code not in c_codes:
                 c_codes.append(code)
-                c_uuids.append(k_uuid)
+                c_uuids.append(canonical_uuid)
         if not c_codes:
             continue
 
@@ -987,7 +995,8 @@ def build_mixed_v2_evidence(
         feedback = str(s_info.get("teacher_feedback") or s_info.get("feedback") or s_info.get("comment") or "").strip()
         remarks = [feedback] if feedback else []
         for key, label in (("misconception", "概念错误"), ("missing_points", "缺失要点"),
-                           ("logic_issue", "逻辑问题"), ("boundary_issue", "边界问题")):
+                           ("logic_issue", "逻辑问题"), ("boundary_issue", "边界问题"),
+                           ("format_issue", "输出格式问题")):
             value = str(s_info.get(key) or "").strip()
             if value:
                 remarks.append(f"{label}：{value}")
@@ -1220,8 +1229,26 @@ def run_mixed_online_profiling(
     new_cache: dict[str, list[dict[str, Any]]] = {}
 
     try:
+        from profiling.run_store import fingerprint as _cache_fp
         for sub_ev in submissions:
-            g_key = str(sub_ev.grade_revision_id)
+            # 缓存键同时绑定 grade_revision_id、规范化后的知识点列表与逐题/整卷评语，
+            # 确保教师同分改评语或知识点别名合并后必定触发纯净重算，绝不沿用过期诊断。
+            sig = _cache_fp({
+                "grade_revision_id": str(sub_ev.grade_revision_id),
+                "total_score": sub_ev.total_score,
+                "overall_feedback": sub_ev.overall_feedback,
+                "items": [
+                    {
+                        "id": it.item_id,
+                        "codes": list(it.concept_codes),
+                        "uuids": list(it.concept_uuids),
+                        "score": it.item_score,
+                        "fb": it.teacher_feedback,
+                    }
+                    for it in sub_ev.items
+                ],
+            })
+            g_key = f"{sub_ev.grade_revision_id}:{sig[:16]}"
             if not force_rebuild and g_key in prev_cache and isinstance(prev_cache[g_key], list) and prev_cache[g_key]:
                 diag_items = deepcopy(prev_cache[g_key])
             else:
@@ -1322,7 +1349,8 @@ def refresh_self_report_in_research_fields(
     if not self_reports:
         aff = {
             "status": "unknown",
-            "summary_text": "暂无学生主动情绪与学习动机反馈；缺乏可靠自报证据时保持未知，系统绝不根据成绩高低推断情绪。",
+            "affects_mastery_judgment": False,
+            "summary_text": "暂无学生主动情绪与学习动机反馈；未填写时保持未知，不从失分推断情绪，也不因自报直接改变知识掌握结论。",
             "latest_self_report": None,
             "history_count": 0,
             "evidence_ids": [],
@@ -1334,7 +1362,8 @@ def refresh_self_report_in_research_fields(
         note_suffix = f"，自述：“{latest_sr.note_text}”" if latest_sr.note_text else ""
         aff = {
             "status": "observed",
-            "summary_text": f"学生主动反馈当前状态为「{emo_cn}」，学习动机目标为「{goal_cn}」{note_suffix}。",
+            "affects_mastery_judgment": False,
+            "summary_text": f"学生主动反馈当前状态为「{emo_cn}」，学习动机目标为「{goal_cn}」{note_suffix}（独立维度展示，不直接改变知识掌握结论）。",
             "latest_self_report": {
                 "evidence_id": latest_sr.evidence_id,
                 "emotion_state": latest_sr.emotion_state,
